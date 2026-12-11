@@ -100,7 +100,7 @@ export default function App() {
   };
 
   const order = () => {
-    const summary = lines.map((p) => `${p.name} ×${cart[p.id]}`).join(", ");
+    const todayRevenue = orders.filter((o) => o && o.status !== "En attente" && String(o.slot || "").startsWith("Aujourd")).reduce((a, o) => a + (o.total || 0), 0);
     const when = `${dayLabels[day]} · ${slot}`;
     const payLabel = pay === "momo" ? "Avance Mobile Money" : "Sur place / livraison";
     const o = {
