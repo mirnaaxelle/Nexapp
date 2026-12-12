@@ -2,11 +2,12 @@ import React, { useState, useEffect } from "react";
 import {
   MapPin, Star, Clock, Navigation, Plus, Minus, X, ShoppingBag, Scissors, Check,
   Copy, MessageCircle, Trash2, ChevronRight, Users, Settings, ClipboardList,
-  ArrowLeft, Wallet, TrendingUp, Banknote, UserCheck, Lock, Sparkles, Phone,
-  CalendarDays, Smartphone, Store, Package, Crown
+  ArrowLeft, Wallet, TrendingUp, Banknote, UserCheck, Lock, Sparkles,
+  CalendarDays, Smartphone, Store, Package, Crown, Image as ImageIcon
 } from "lucide-react";
 
 const STORAGE_KEY = "nexapp_v2_data";
+const DATA_VERSION = 3;
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const fmt = (n) => new Intl.NumberFormat("fr-FR").format(Math.round(n || 0)) + " FCFA";
@@ -16,6 +17,47 @@ const SLOTS = [];
 for (let h = 9; h <= 18; h++) SLOTS.push(String(h).padStart(2, "0") + ":00");
 
 const DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+
+/* ---------- Images : URLs Unsplash stables, format uniforme ---------- */
+const U = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
+
+const PHOTOS = {
+  cover: U("photo-1560066984-138dadb4c035"),
+  s1: U("photo-1570172619644-dfd03ed5d881"),
+  s2: U("photo-1595476108010-b4d1f102b1b1"),
+  s3: U("photo-1604654894610-df63bc536371"),
+  s4: U("photo-1544161515-4ab6ce6db874"),
+  s5: U("photo-1522337360788-8b13dee7a37e"),
+  pr1: U("photo-1571781926291-c477ebfd024b"),
+  pr2: U("photo-1620916566398-39f1143ab7be"),
+  pr3: U("photo-1556228720-195a672e8a03"),
+  pr4: U("photo-1602874801007-bd36c3a8b3a1")
+};
+
+/* Image avec cadre strict, fond dégradé pendant le chargement et repli si erreur */
+function SmartImg({ src, alt = "", className = "", iconSize = 22 }) {
+  const [status, setStatus] = useState("loading");
+  useEffect(() => { setStatus(src ? "loading" : "error"); }, [src]);
+  return (
+    <div className={`relative overflow-hidden bg-gradient-to-br from-zinc-200 via-zinc-100 to-emerald-100 ${className}`}>
+      {status !== "loaded" && (
+        <div className={`absolute inset-0 flex items-center justify-center text-zinc-400 ${status === "loading" ? "animate-pulse" : ""}`}>
+          <ImageIcon size={iconSize} />
+        </div>
+      )}
+      {src && status !== "error" && (
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          onLoad={() => setStatus("loaded")}
+          onError={() => setStatus("error")}
+          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-500 ${status === "loaded" ? "opacity-100" : "opacity-0"}`}
+        />
+      )}
+    </div>
+  );
+}
 
 const seedOrders = () => {
   const d = (offset) => {
@@ -65,6 +107,7 @@ const seedOrders = () => {
 };
 
 const defaultData = () => ({
+  v: DATA_VERSION,
   config: {
     activity: "both",
     name: "Institut & Concept Store Élégance",
@@ -73,7 +116,7 @@ const defaultData = () => ({
     gps: "https://maps.google.com/?q=0.3924,9.4536",
     whatsapp: "24174000000",
     momo: "074 00 00 00",
-    cover: "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=900&q=80",
+    cover: PHOTOS.cover,
     rating: 4.9,
     hours: {
       lundi: { open: "09:00", close: "18:00", closed: false },
@@ -91,27 +134,36 @@ const defaultData = () => ({
     { id: "p3", name: "Estelle" }
   ],
   services: [
-    { id: "s1", name: "Soin visage éclat", duration: 60, price: 25000, photo: "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=500&q=80", providerIds: ["p1", "p3"] },
-    { id: "s2", name: "Tresses africaines", duration: 180, price: 40000, photo: "https://images.unsplash.com/photo-1605497788044-5a32c7078486?w=500&q=80", providerIds: ["p2"] },
-    { id: "s3", name: "Pose de vernis semi-permanent", duration: 45, price: 12000, photo: "https://images.unsplash.com/photo-1604654894610-df63bc536371?w=500&q=80", providerIds: ["p3", "p1"] },
-    { id: "s4", name: "Massage relaxant 60 min", duration: 60, price: 30000, photo: "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=500&q=80", providerIds: ["p1"] },
-    { id: "s5", name: "Brushing & coiffure", duration: 60, price: 15000, photo: "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=500&q=80", providerIds: ["p2", "p3"] }
+    { id: "s1", name: "Soin visage éclat", duration: 60, price: 25000, photo: PHOTOS.s1, providerIds: ["p1", "p3"] },
+    { id: "s2", name: "Tresses africaines", duration: 180, price: 40000, photo: PHOTOS.s2, providerIds: ["p2"] },
+    { id: "s3", name: "Pose de vernis semi-permanent", duration: 45, price: 12000, photo: PHOTOS.s3, providerIds: ["p3", "p1"] },
+    { id: "s4", name: "Massage relaxant 60 min", duration: 60, price: 30000, photo: PHOTOS.s4, providerIds: ["p1"] },
+    { id: "s5", name: "Brushing & coiffure", duration: 60, price: 15000, photo: PHOTOS.s5, providerIds: ["p2", "p3"] }
   ],
   products: [
-    { id: "pr1", name: "Huile de karité pure", stock: 14, price: 8500, photo: "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=500&q=80", description: "Karité brut, hydratation intense visage et corps." },
-    { id: "pr2", name: "Sérum éclat vitamine C", stock: 8, price: 18000, photo: "https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=500&q=80", description: "Illumine et uniformise le teint." },
-    { id: "pr3", name: "Savon noir africain", stock: 25, price: 3500, photo: "https://images.unsplash.com/photo-1600857062241-98e5dba7f214?w=500&q=80", description: "" },
-    { id: "pr4", name: "Bougie parfumée vanille", stock: 3, price: 9000, photo: "https://images.unsplash.com/photo-1602874801007-bd36c3a8b3a1?w=500&q=80", description: "Ambiance spa à la maison." }
+    { id: "pr1", name: "Huile de karité pure", stock: 14, price: 8500, photo: PHOTOS.pr1, description: "Karité brut, hydratation intense visage et corps." },
+    { id: "pr2", name: "Sérum éclat vitamine C", stock: 8, price: 18000, photo: PHOTOS.pr2, description: "Illumine et uniformise le teint." },
+    { id: "pr3", name: "Savon noir africain", stock: 25, price: 3500, photo: PHOTOS.pr3, description: "" },
+    { id: "pr4", name: "Bougie parfumée vanille", stock: 3, price: 9000, photo: PHOTOS.pr4, description: "Ambiance spa à la maison." }
   ],
   orders: seedOrders()
 });
 
+/* Charge les données et met à jour les anciennes photos par défaut (sans toucher aux commandes) */
 const loadData = () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.config && parsed.services) return parsed;
+      if (parsed && parsed.config && parsed.services) {
+        if (parsed.v !== DATA_VERSION) {
+          parsed.services = parsed.services.map((s) => (PHOTOS[s.id] ? { ...s, photo: PHOTOS[s.id] } : s));
+          parsed.products = (parsed.products || []).map((p) => (PHOTOS[p.id] ? { ...p, photo: PHOTOS[p.id] } : p));
+          if (!parsed.config.cover || /unsplash\.com/.test(parsed.config.cover)) parsed.config.cover = PHOTOS.cover;
+          parsed.v = DATA_VERSION;
+        }
+        return parsed;
+      }
     }
   } catch (e) {}
   return defaultData();
@@ -200,7 +252,7 @@ export default function App() {
   const updateData = (patch) => setData((d) => ({ ...d, ...patch }));
 
   return (
-    <div className="bg-zinc-950 min-h-screen font-sans antialiased">
+    <div className="bg-zinc-950 min-h-screen font-sans antialiased" style={{ touchAction: "manipulation" }}>
       <div className="max-w-[430px] mx-auto min-h-screen bg-white shadow-2xl relative overflow-x-hidden">
         {view === "client" && (
           <ClientSpace
@@ -208,7 +260,7 @@ export default function App() {
             showServices={showServices} showShop={showShop}
             drawerService={drawerService} setDrawerService={setDrawerService}
             cartOpen={cartOpen} setCartOpen={setCartOpen}
-            onNexappDouble={() => setPinOpen(true)} setToast={setToast}
+            onSecretTap={() => setPinOpen(true)} setToast={setToast}
           />
         )}
         {view === "manager" && (
@@ -248,10 +300,10 @@ export default function App() {
                 {pinError && <p className="text-center text-sm text-red-500 -mt-3 mb-3">Code incorrect</p>}
                 <div className="grid grid-cols-3 gap-2">
                   {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((k) => (
-                    <button key={k} onClick={() => pressKey(k)} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 text-xl font-medium text-zinc-900">{k}</button>
+                    <button key={k} onClick={() => pressKey(k)} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 text-xl font-medium text-zinc-900 select-none">{k}</button>
                   ))}
                   <div />
-                  <button onClick={() => pressKey("0")} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 text-xl font-medium text-zinc-900">0</button>
+                  <button onClick={() => pressKey("0")} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 text-xl font-medium text-zinc-900 select-none">0</button>
                   <button onClick={() => pressKey("del")} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 flex items-center justify-center text-zinc-600"><ArrowLeft size={20} /></button>
                 </div>
               </div>
@@ -271,8 +323,8 @@ export default function App() {
 
 /* ---------------------------------- CLIENT ---------------------------------- */
 
-function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, drawerService, setDrawerService, cartOpen, setCartOpen, onNexappDouble, setToast }) {
-  const { config, services, products, providers } = data;
+function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, drawerService, setDrawerService, cartOpen, setCartOpen, onSecretTap, setToast }) {
+  const { config, services, products } = data;
   const open = isOpenNow(config);
   const cartCount = cart.services.length + cart.products.reduce((a, p) => a + p.qty, 0);
   const cartTotal =
@@ -300,10 +352,10 @@ function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, 
 
   return (
     <div className="pb-28">
-      {/* Cover */}
-      <div className="relative h-56">
-        <img src={config.cover} alt="" className="w-full h-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+      {/* Bannière */}
+      <div className="relative">
+        <SmartImg src={config.cover} className="h-64 w-full" iconSize={36} />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent pointer-events-none" />
         <div className="absolute top-4 left-4">
           <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md ${open ? "bg-emerald-500/90 text-white" : "bg-zinc-900/80 text-zinc-100"}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${open ? "bg-white animate-pulse" : "bg-zinc-400"}`} />
@@ -312,7 +364,7 @@ function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, 
         </div>
       </div>
 
-      <div className="px-5 -mt-10 relative">
+      <div className="px-5 -mt-12 relative">
         <div className="bg-white rounded-3xl shadow-xl shadow-zinc-200/70 border border-zinc-100 p-5">
           <div className="flex items-start justify-between gap-3">
             <h1 className="text-xl font-bold text-zinc-900 leading-tight">{config.name}</h1>
@@ -339,7 +391,7 @@ function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, 
         </div>
       </div>
 
-      {/* Tabs when both */}
+      {/* Onglets si les deux */}
       {showServices && showShop && (
         <div className="px-5 mt-6">
           <div className="grid grid-cols-2 bg-zinc-100 p-1 rounded-2xl">
@@ -352,14 +404,14 @@ function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, 
         </div>
       )}
 
-      {/* Services */}
+      {/* Prestations */}
       {showServices && tab === "services" && (
         <section className="px-5 mt-6">
           <h2 className="text-lg font-bold text-zinc-900 mb-3">Nos prestations</h2>
           <div className="space-y-3">
             {services.map((s) => (
               <button key={s.id} onClick={() => setDrawerService(s)} className="w-full flex gap-3 text-left bg-white border border-zinc-100 rounded-2xl p-3 shadow-sm active:scale-[0.99] transition">
-                <img src={s.photo} alt="" className="w-20 h-20 rounded-xl object-cover bg-zinc-100 shrink-0" />
+                <SmartImg src={s.photo} alt={s.name} className="w-20 h-20 shrink-0 rounded-2xl" />
                 <div className="flex-1 min-w-0 flex flex-col justify-between">
                   <div>
                     <p className="font-semibold text-zinc-900 text-sm leading-tight">{s.name}</p>
@@ -377,50 +429,49 @@ function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, 
         </section>
       )}
 
-      {/* Shop */}
+      {/* Boutique */}
       {showShop && tab === "shop" && (
         <section className="px-5 mt-6">
           <h2 className="text-lg font-bold text-zinc-900 mb-3">La boutique</h2>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             {products.map((p) => {
               const inCart = cart.products.find((x) => x.id === p.id);
               const left = p.stock - (inCart ? inCart.qty : 0);
               return (
-                <div key={p.id} className="bg-white border border-zinc-100 rounded-2xl overflow-hidden shadow-sm flex flex-col">
-                  <div className="relative">
-                    <img src={p.photo} alt="" className="w-full h-32 object-cover bg-zinc-100" />
-                    <span className={`absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full ${p.stock <= 0 ? "bg-red-500 text-white" : p.stock <= 5 ? "bg-amber-400 text-amber-950" : "bg-white/90 text-zinc-700"}`}>
-                      {p.stock <= 0 ? "Épuisé" : `${left} restant${left > 1 ? "s" : ""}`}
-                    </span>
-                  </div>
-                  <div className="p-3 flex flex-col flex-1">
-                    <p className="text-sm font-semibold text-zinc-900 leading-tight">{p.name}</p>
-                    {p.description && <p className="text-[11px] text-zinc-500 mt-1 line-clamp-2">{p.description}</p>}
-                    <div className="mt-auto pt-2 flex items-center justify-between">
-                      <p className="text-sm font-bold text-emerald-600">{fmt(p.price)}</p>
-                      <button disabled={left <= 0} onClick={() => addProduct(p)} className="w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center disabled:opacity-30 active:scale-90 transition">
-                        <Plus size={15} />
-                      </button>
+                <div key={p.id} className="flex gap-3 bg-white border border-zinc-100 rounded-2xl p-3 shadow-sm">
+                  <SmartImg src={p.photo} alt={p.name} className="w-20 h-20 shrink-0 rounded-2xl" />
+                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div>
+                      <p className="font-semibold text-zinc-900 text-sm leading-tight">{p.name}</p>
+                      {p.description && <p className="text-[11px] text-zinc-500 mt-0.5 line-clamp-1">{p.description}</p>}
+                      <span className={`inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${p.stock <= 0 ? "bg-red-100 text-red-600" : p.stock <= 5 ? "bg-amber-100 text-amber-700" : "bg-zinc-100 text-zinc-600"}`}>
+                        {p.stock <= 0 ? "Épuisé" : `${left} restant${left > 1 ? "s" : ""}`}
+                      </span>
                     </div>
+                    <p className="text-sm font-bold text-emerald-600">{fmt(p.price)}</p>
                   </div>
+                  <button disabled={left <= 0} onClick={() => addProduct(p)} className="self-center w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center shrink-0 disabled:opacity-30 active:scale-90 transition">
+                    <Plus size={16} />
+                  </button>
                 </div>
               );
             })}
+            {products.length === 0 && <p className="text-sm text-zinc-400 text-center py-6">Aucun article en boutique.</p>}
           </div>
-          {products.length === 0 && <p className="text-sm text-zinc-400 text-center py-6">Aucun article en boutique.</p>}
         </section>
       )}
 
-      {/* Footer */}
+      {/* Pied de page discret : un simple appui sur « Nexapp » ou « 2026 » ouvre le PIN */}
       <footer className="mt-12 pb-6 text-center">
         <p className="text-xs text-zinc-400 select-none">
           Propulsé par{" "}
-          <span onDoubleClick={onNexappDouble} className="font-semibold text-zinc-500 cursor-default">Nexapp</span>{" "}
-          © 2026
+          <button type="button" onClick={onSecretTap} style={{ touchAction: "manipulation" }} className="font-semibold text-zinc-500 px-1.5 py-2 -my-2 bg-transparent outline-none">Nexapp</button>
+          {" "}©{" "}
+          <button type="button" onClick={onSecretTap} style={{ touchAction: "manipulation" }} className="px-1.5 py-2 -my-2 bg-transparent outline-none">2026</button>
         </p>
       </footer>
 
-      {/* Floating cart bar */}
+      {/* Barre panier flottante */}
       {cartCount > 0 && !cartOpen && !drawerService && (
         <div className="fixed bottom-4 left-0 right-0 z-40 px-4 pointer-events-none">
           <div className="max-w-[430px] mx-auto pointer-events-auto">
@@ -467,11 +518,7 @@ function BookingDrawer({ service, data, onClose, onAdd, cart }) {
   const [providerId, setProviderId] = useState("");
 
   const busy = (pid, d, s) =>
-    data.orders.some(
-      (o) => o.status !== "Terminé" || o.date >= todayStr()
-        ? o.services.some((x) => x.providerId === pid && x.date === d && x.slot === s)
-        : false
-    ) ||
+    data.orders.some((o) => o.services.some((x) => x.providerId === pid && x.date === d && x.slot === s)) ||
     cart.services.some((x) => x.providerId === pid && x.date === d && x.slot === s);
 
   const availableProviders = slot
@@ -502,7 +549,7 @@ function BookingDrawer({ service, data, onClose, onAdd, cart }) {
 
         <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mb-2"><CalendarDays size={13} /> Date</label>
         <input type="date" min={todayStr()} value={date} onChange={(e) => { setDate(e.target.value); setSlot(""); setProviderId(""); }}
-          className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm bg-zinc-50 outline-none focus:border-zinc-900" />
+          className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-base bg-zinc-50 outline-none focus:border-zinc-900" />
 
         <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mt-5 mb-2"><Clock size={13} /> Créneau</label>
         <div className="grid grid-cols-4 gap-2">
@@ -643,7 +690,7 @@ function CartDrawer({ data, updateData, cart, setCart, total, onClose, setToast 
               ))}
               {cart.products.map((p) => (
                 <div key={p.id} className="flex gap-3 items-center bg-zinc-50 rounded-2xl p-3">
-                  <img src={p.photo} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+                  <SmartImg src={p.photo} alt={p.name} className="w-10 h-10 shrink-0 rounded-xl" iconSize={14} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-zinc-900 leading-tight">{p.name}</p>
                     <p className="text-xs font-bold text-emerald-600 mt-0.5">{fmt(p.price * p.qty)}</p>
@@ -663,7 +710,7 @@ function CartDrawer({ data, updateData, cart, setCart, total, onClose, setToast 
             </div>
 
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Votre prénom"
-              className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm bg-zinc-50 outline-none focus:border-zinc-900 mb-4" />
+              className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-base bg-zinc-50 outline-none focus:border-zinc-900 mb-4" />
 
             <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wide mb-2">Mode de paiement</p>
             <div className="space-y-2">
@@ -705,7 +752,7 @@ function CartDrawer({ data, updateData, cart, setCart, total, onClose, setToast 
   );
 }
 
-/* ---------------------------------- MANAGER ---------------------------------- */
+/* ---------------------------------- GÉRANT ---------------------------------- */
 
 function ManagerSpace({ data, updateData, onBack, setToast }) {
   const [tab, setTab] = useState("orders");
@@ -797,7 +844,7 @@ function ManagerOrders({ data, updateData }) {
   );
 }
 
-const inputCls = "w-full border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm bg-white outline-none focus:border-zinc-900";
+const inputCls = "w-full border border-zinc-200 rounded-xl px-3.5 py-2.5 text-base bg-white outline-none focus:border-zinc-900";
 const Field = ({ label, children }) => (
   <div>
     <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wide mb-1">{label}</label>
@@ -836,7 +883,7 @@ function ManagerSettings({ data, updateData, setToast }) {
     updateData({
       services: [...services, {
         id: "s" + uid(), name: ns.name.trim(), duration: Number(ns.duration) || 30, price: Number(ns.price),
-        photo: ns.photo || "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500&q=80",
+        photo: ns.photo.trim() || PHOTOS.cover,
         providerIds: ns.providerIds
       }]
     });
@@ -914,9 +961,14 @@ function ManagerSettings({ data, updateData, setToast }) {
       <Card title="Prestations" icon={Scissors}>
         {services.map((s) => (
           <div key={s.id} className="border border-zinc-200 rounded-xl p-3 space-y-2">
-            <div className="flex gap-2">
-              <input className={inputCls} value={s.name} onChange={(e) => updateService(s.id, { name: e.target.value })} />
-              <button onClick={() => updateData({ services: services.filter((x) => x.id !== s.id) })} className="text-zinc-400 px-1"><Trash2 size={16} /></button>
+            <div className="flex gap-3 items-start">
+              <SmartImg src={s.photo} alt={s.name} className="w-20 h-20 shrink-0 rounded-2xl" />
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex gap-2">
+                  <input className={inputCls} value={s.name} onChange={(e) => updateService(s.id, { name: e.target.value })} />
+                  <button onClick={() => updateData({ services: services.filter((x) => x.id !== s.id) })} className="text-zinc-400 px-1"><Trash2 size={16} /></button>
+                </div>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input type="number" className={inputCls} value={s.duration} onChange={(e) => updateService(s.id, { duration: Number(e.target.value) })} placeholder="Durée (min)" />
@@ -955,9 +1007,14 @@ function ManagerSettings({ data, updateData, setToast }) {
       <Card title="Produits Boutique" icon={Package}>
         {products.map((p) => (
           <div key={p.id} className="border border-zinc-200 rounded-xl p-3 space-y-2">
-            <div className="flex gap-2">
-              <input className={inputCls} value={p.name} onChange={(e) => updateProduct(p.id, { name: e.target.value })} />
-              <button onClick={() => updateData({ products: products.filter((x) => x.id !== p.id) })} className="text-zinc-400 px-1"><Trash2 size={16} /></button>
+            <div className="flex gap-3 items-start">
+              <SmartImg src={p.photo} alt={p.name} className="w-20 h-20 shrink-0 rounded-2xl" />
+              <div className="flex-1 min-w-0">
+                <div className="flex gap-2">
+                  <input className={inputCls} value={p.name} onChange={(e) => updateProduct(p.id, { name: e.target.value })} />
+                  <button onClick={() => updateData({ products: products.filter((x) => x.id !== p.id) })} className="text-zinc-400 px-1"><Trash2 size={16} /></button>
+                </div>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input type="number" className={inputCls} value={p.stock} onChange={(e) => updateProduct(p.id, { stock: Number(e.target.value) })} placeholder="Stock" />
@@ -983,7 +1040,7 @@ function ManagerSettings({ data, updateData, setToast }) {
   );
 }
 
-/* ---------------------------------- OWNER ---------------------------------- */
+/* ---------------------------------- PROPRIÉTAIRE ---------------------------------- */
 
 function OwnerSpace({ data, onBack, onManager }) {
   const [period, setPeriod] = useState("month");
