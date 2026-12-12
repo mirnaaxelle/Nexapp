@@ -3,11 +3,11 @@ import {
   MapPin, Star, Clock, Navigation, Plus, Minus, X, ShoppingBag, Scissors, Check,
   Copy, MessageCircle, Trash2, ChevronRight, Users, Settings, ClipboardList,
   ArrowLeft, Wallet, TrendingUp, Banknote, UserCheck, Lock, Sparkles,
-  CalendarDays, Smartphone, Store, Package, Crown, Image as ImageIcon
+  CalendarDays, Smartphone, Store, Package, Crown, Image as ImageIcon, Info
 } from "lucide-react";
 
 const STORAGE_KEY = "nexapp_v2_data";
-const DATA_VERSION = 3;
+const DATA_VERSION = 4;
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const fmt = (n) => new Intl.NumberFormat("fr-FR").format(Math.round(n || 0)) + " FCFA";
@@ -17,6 +17,48 @@ const SLOTS = [];
 for (let h = 9; h <= 18; h++) SLOTS.push(String(h).padStart(2, "0") + ":00");
 
 const DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+
+/* ---------- Planning de l'équipe ---------- */
+const DAY_KEYS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
+const WEEK = [
+  { k: "lun", label: "Lun" }, { k: "mar", label: "Mar" }, { k: "mer", label: "Mer" },
+  { k: "jeu", label: "Jeu" }, { k: "ven", label: "Ven" }, { k: "sam", label: "Sam" }, { k: "dim", label: "Dim" }
+];
+const SHIFTS = {
+  full: { label: "Temps plein", short: "Plein", hours: "09:00-19:00", start: 9, end: 19, cls: "bg-emerald-500 text-white" },
+  morning: { label: "Matin", short: "Matin", hours: "09:00-13:00", start: 9, end: 13, cls: "bg-sky-500 text-white" },
+  afternoon: { label: "Après-midi", short: "Ap-midi", hours: "14:00-19:00", start: 14, end: 19, cls: "bg-amber-400 text-amber-950" },
+  off: { label: "Repos", short: "Repos", hours: "", start: 0, end: 0, cls: "bg-zinc-200 text-zinc-500" }
+};
+const SHIFT_ORDER = ["full", "morning", "afternoon", "off"];
+
+const defaultSchedule = () => ({ lun: "full", mar: "full", mer: "full", jeu: "full", ven: "full", sam: "full", dim: "off" });
+
+const SEED_SCHEDULES = {
+  p1: { lun: "full", mar: "full", mer: "full", jeu: "full", ven: "full", sam: "morning", dim: "off" },
+  p2: { lun: "full", mar: "full", mer: "afternoon", jeu: "full", ven: "full", sam: "full", dim: "off" },
+  p3: { lun: "afternoon", mar: "afternoon", mer: "full", jeu: "morning", ven: "afternoon", sam: "full", dim: "off" }
+};
+
+const dayKeyOf = (dateStr) => DAY_KEYS[new Date(dateStr + "T00:00:00").getDay()];
+const isAbsent = (p, dateStr) => !!p.absentDate && p.absentDate === dateStr && dateStr === todayStr();
+const shiftOf = (p, dateStr) => (p.schedule && p.schedule[dayKeyOf(dateStr)]) || "off";
+
+/* Renvoie { ok, reason } pour un prestataire sur une date + un créneau donnés */
+const providerAvailability = (p, dateStr, slot, isBusy) => {
+  if (isAbsent(p, dateStr)) return { ok: false, reason: "Absent(e) aujourd'hui" };
+  const shift = shiftOf(p, dateStr);
+  if (shift === "off") return { ok: false, reason: "En repos ce jour" };
+  const h = parseInt(slot.slice(0, 2), 10);
+  const s = SHIFTS[shift];
+  if (h < s.start || h >= s.end) {
+    if (shift === "morning") return { ok: false, reason: `Matin uniquement (${s.hours})` };
+    if (shift === "afternoon") return { ok: false, reason: `Après-midi uniquement (${s.hours})` };
+    return { ok: false, reason: "Hors horaires" };
+  }
+  if (isBusy(p.id, dateStr, slot)) return { ok: false, reason: "Déjà réservé(e) à cette heure" };
+  return { ok: true, reason: "" };
+};
 
 /* ---------- Images : URLs Unsplash stables, format uniforme ---------- */
 const U = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
@@ -129,9 +171,9 @@ const defaultData = () => ({
     }
   },
   providers: [
-    { id: "p1", name: "Ornella" },
-    { id: "p2", name: "Judith" },
-    { id: "p3", name: "Estelle" }
+    { id: "p1", name: "Ornella", schedule: { ...SEED_SCHEDULES.p1 }, absentDate: null },
+    { id: "p2", name: "Judith", schedule: { ...SEED_SCHEDULES.p2 }, absentDate: null },
+    { id: "p3", name: "Estelle", schedule: { ...SEED_SCHEDULES.p3 }, absentDate: null }
   ],
   services: [
     { id: "s1", name: "Soin visage éclat", duration: 60, price: 25000, photo: PHOTOS.s1, providerIds: ["p1", "p3"] },
@@ -149,19 +191,25 @@ const defaultData = () => ({
   orders: seedOrders()
 });
 
-/* Charge les données et met à jour les anciennes photos par défaut (sans toucher aux commandes) */
+/* Charge les données, migre les anciennes versions sans toucher aux commandes */
 const loadData = () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.config && parsed.services) {
-        if (parsed.v !== DATA_VERSION) {
+        const ver = parsed.v || 0;
+        if (ver < 3) {
           parsed.services = parsed.services.map((s) => (PHOTOS[s.id] ? { ...s, photo: PHOTOS[s.id] } : s));
           parsed.products = (parsed.products || []).map((p) => (PHOTOS[p.id] ? { ...p, photo: PHOTOS[p.id] } : p));
           if (!parsed.config.cover || /unsplash\.com/.test(parsed.config.cover)) parsed.config.cover = PHOTOS.cover;
-          parsed.v = DATA_VERSION;
         }
+        parsed.providers = (parsed.providers || []).map((p) => ({
+          ...p,
+          schedule: p.schedule || (SEED_SCHEDULES[p.id] ? { ...SEED_SCHEDULES[p.id] } : defaultSchedule()),
+          absentDate: p.absentDate || null
+        }));
+        parsed.v = DATA_VERSION;
         return parsed;
       }
     }
@@ -517,22 +565,35 @@ function BookingDrawer({ service, data, onClose, onAdd, cart }) {
   const [slot, setSlot] = useState("");
   const [providerId, setProviderId] = useState("");
 
-  const busy = (pid, d, s) =>
+  const isBusy = (pid, d, s) =>
     data.orders.some((o) => o.services.some((x) => x.providerId === pid && x.date === d && x.slot === s)) ||
     cart.services.some((x) => x.providerId === pid && x.date === d && x.slot === s);
 
-  const availableProviders = slot
-    ? data.providers.filter((p) => service.providerIds.includes(p.id) && !busy(p.id, date, slot))
-    : [];
+  // 1) qualifié pour la prestation
+  const qualified = data.providers.filter((p) => service.providerIds.includes(p.id));
 
-  const slotHasProvider = (s) =>
-    data.providers.some((p) => service.providerIds.includes(p.id) && !busy(p.id, date, s));
+  // 2) 3) 4) absence, planning (repos / matin / après-midi), réservation existante
+  const evaluate = (s) => qualified.map((p) => ({ provider: p, ...providerAvailability(p, date, s, isBusy) }));
+
+  const slotHasProvider = (s) => evaluate(s).some((e) => e.ok);
 
   const isPastSlot = (s) => {
     if (date !== todayStr()) return false;
     const now = new Date();
     return parseInt(s.slice(0, 2), 10) * 60 <= now.getHours() * 60 + now.getMinutes();
   };
+
+  const results = slot ? evaluate(slot) : [];
+  const available = results.filter((e) => e.ok);
+  const unavailable = results.filter((e) => !e.ok);
+
+  const dayInfo = qualified
+    .map((p) => {
+      const sh = shiftOf(p, date);
+      return isAbsent(p, date) ? null : { p, sh };
+    })
+    .filter(Boolean);
+  const noOneWorks = qualified.length > 0 && qualified.every((p) => isAbsent(p, date) || shiftOf(p, date) === "off");
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50">
@@ -548,8 +609,14 @@ function BookingDrawer({ service, data, onClose, onAdd, cart }) {
         </div>
 
         <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mb-2"><CalendarDays size={13} /> Date</label>
-        <input type="date" min={todayStr()} value={date} onChange={(e) => { setDate(e.target.value); setSlot(""); setProviderId(""); }}
+        <input type="date" min={todayStr()} value={date} onChange={(e) => { setDate(e.target.value || todayStr()); setSlot(""); setProviderId(""); }}
           className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-base bg-zinc-50 outline-none focus:border-zinc-900" />
+
+        {noOneWorks && (
+          <p className="mt-3 text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2.5 flex gap-2 items-start">
+            <Info size={14} className="shrink-0 mt-0.5" /> Aucun prestataire qualifié n'est disponible ce jour-là. Choisissez une autre date.
+          </p>
+        )}
 
         <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mt-5 mb-2"><Clock size={13} /> Créneau</label>
         <div className="grid grid-cols-4 gap-2">
@@ -569,17 +636,36 @@ function BookingDrawer({ service, data, onClose, onAdd, cart }) {
         {slot && (
           <>
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mt-5 mb-2"><Users size={13} /> Prestataire disponible</label>
-            {availableProviders.length === 0 ? (
+            {available.length === 0 ? (
               <p className="text-sm text-zinc-400">Aucun prestataire disponible sur ce créneau.</p>
             ) : (
               <div className="space-y-2">
-                {availableProviders.map((p) => (
-                  <button key={p.id} onClick={() => setProviderId(p.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition ${providerId === p.id ? "border-zinc-900 bg-zinc-50" : "border-zinc-200"}`}>
-                    <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">{p.name[0]}</div>
-                    <span className="font-medium text-sm text-zinc-900 flex-1">{p.name}</span>
-                    {providerId === p.id && <Check size={18} className="text-emerald-600" />}
-                  </button>
+                {available.map(({ provider: p }) => {
+                  const sh = SHIFTS[shiftOf(p, date)];
+                  return (
+                    <button key={p.id} onClick={() => setProviderId(p.id)}
+                      className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition ${providerId === p.id ? "border-zinc-900 bg-zinc-50" : "border-zinc-200"}`}>
+                      <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">{p.name[0]}</div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm text-zinc-900">{p.name}</p>
+                        <p className="text-[11px] text-zinc-400">{sh.label} · {sh.hours}</p>
+                      </div>
+                      {providerId === p.id && <Check size={18} className="text-emerald-600" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {unavailable.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide">Non disponibles sur ce créneau</p>
+                {unavailable.map(({ provider: p, reason }) => (
+                  <div key={p.id} className="flex items-center gap-3 px-3 py-2 rounded-xl bg-zinc-50 opacity-70">
+                    <div className="w-7 h-7 rounded-full bg-zinc-200 text-zinc-500 flex items-center justify-center font-bold text-xs">{p.name[0]}</div>
+                    <span className="text-sm text-zinc-500 flex-1">{p.name}</span>
+                    <span className="text-[11px] font-medium text-zinc-500 bg-white border border-zinc-200 px-2 py-0.5 rounded-full">{reason}</span>
+                  </div>
                 ))}
               </div>
             )}
@@ -869,7 +955,7 @@ function ManagerSettings({ data, updateData, setToast }) {
 
   const addProvider = () => {
     if (!newProvider.trim()) return;
-    updateData({ providers: [...providers, { id: "p" + uid(), name: newProvider.trim() }] });
+    updateData({ providers: [...providers, { id: "p" + uid(), name: newProvider.trim(), schedule: defaultSchedule(), absentDate: null }] });
     setNewProvider("");
   };
   const removeProvider = (id) =>
@@ -877,6 +963,18 @@ function ManagerSettings({ data, updateData, setToast }) {
       providers: providers.filter((p) => p.id !== id),
       services: services.map((s) => ({ ...s, providerIds: s.providerIds.filter((x) => x !== id) }))
     });
+  const updateProvider = (id, patch) => updateData({ providers: providers.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+
+  const cycleDay = (p, dayKey) => {
+    const cur = (p.schedule && p.schedule[dayKey]) || "off";
+    const next = SHIFT_ORDER[(SHIFT_ORDER.indexOf(cur) + 1) % SHIFT_ORDER.length];
+    updateProvider(p.id, { schedule: { ...(p.schedule || defaultSchedule()), [dayKey]: next } });
+  };
+  const toggleAbsent = (p) => {
+    const absent = isAbsent(p, todayStr());
+    updateProvider(p.id, { absentDate: absent ? null : todayStr() });
+    setToast(absent ? `${p.name} est de nouveau présent(e)` : `${p.name} marqué(e) absent(e) aujourd'hui`);
+  };
 
   const addService = () => {
     if (!ns.name.trim() || !ns.price) { setToast("Nom et prix requis"); return; }
@@ -942,16 +1040,56 @@ function ManagerSettings({ data, updateData, setToast }) {
         })}
       </Card>
 
-      <Card title="Équipe de prestataires" icon={Users}>
-        <div className="space-y-2">
-          {providers.map((p) => (
-            <div key={p.id} className="flex items-center gap-3 bg-zinc-50 rounded-xl px-3 py-2.5">
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 font-bold text-sm flex items-center justify-center">{p.name[0]}</div>
-              <span className="flex-1 text-sm font-medium">{p.name}</span>
-              <button onClick={() => removeProvider(p.id)} className="text-zinc-400 p-1"><Trash2 size={16} /></button>
-            </div>
+      <Card title="Équipe & plannings" icon={Users}>
+        {/* Légende */}
+        <div className="flex flex-wrap gap-1.5">
+          {SHIFT_ORDER.map((k) => (
+            <span key={k} className={`text-[10px] font-semibold px-2 py-1 rounded-full ${SHIFTS[k].cls}`}>
+              {SHIFTS[k].label}{SHIFTS[k].hours ? ` ${SHIFTS[k].hours}` : ""}
+            </span>
           ))}
         </div>
+        <p className="text-[11px] text-zinc-400 -mt-1">Touchez un jour pour changer son statut.</p>
+
+        <div className="space-y-3">
+          {providers.map((p) => {
+            const absent = isAbsent(p, todayStr());
+            return (
+              <div key={p.id} className={`rounded-2xl border p-3 ${absent ? "border-red-200 bg-red-50/40" : "border-zinc-200 bg-zinc-50/50"}`}>
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 font-bold text-sm flex items-center justify-center shrink-0">{p.name[0]}</div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-zinc-900 truncate">{p.name}</p>
+                    <p className={`text-[11px] font-medium ${absent ? "text-red-500" : "text-emerald-600"}`}>
+                      {absent ? "Absent(e) aujourd'hui" : "Présent(e) aujourd'hui"}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => toggleAbsent(p)}
+                    aria-label="Présent ou absent aujourd'hui"
+                    className={`relative w-12 h-7 rounded-full transition shrink-0 ${absent ? "bg-red-400" : "bg-emerald-500"}`}
+                  >
+                    <span className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${absent ? "left-0.5" : "left-[22px]"}`} />
+                  </button>
+                  <button onClick={() => removeProvider(p.id)} className="text-zinc-400 p-1 shrink-0"><Trash2 size={16} /></button>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 mt-3">
+                  {WEEK.map((d) => {
+                    const sh = SHIFTS[(p.schedule && p.schedule[d.k]) || "off"];
+                    return (
+                      <button key={d.k} onClick={() => cycleDay(p, d.k)} className="flex flex-col items-center gap-1 select-none">
+                        <span className="text-[10px] font-semibold text-zinc-500">{d.label}</span>
+                        <span className={`w-full py-2 rounded-lg text-[9px] font-bold leading-none text-center ${sh.cls}`}>{sh.short}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
         <div className="flex gap-2">
           <input className={inputCls} placeholder="Nom du prestataire" value={newProvider} onChange={(e) => setNewProvider(e.target.value)} />
           <button onClick={addProvider} className="bg-zinc-900 text-white px-4 rounded-xl"><Plus size={18} /></button>
