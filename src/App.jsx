@@ -304,30 +304,32 @@ function Client({ data, upd, openPin }) {
     { icon: MessageCircle, label: "WhatsApp", href: `https://wa.me/${wa}` },
     { icon: Navigation, label: "Itinéraire", href: c.gps },
   ];
-  const pillCls = `${SAND} rounded-2xl flex flex-col items-center justify-center gap-1.5 py-3.5 text-xs font-semibold`;
+  const pillBox = `${SAND} w-12 h-12 rounded-2xl flex items-center justify-center`;
+  const pillWrap = "flex flex-col items-center gap-1.5 text-xs font-semibold text-[#0F3D2E] group";
 
+  const BTN = `bg-[#D98A3C] hover:bg-[#C4762B] text-white font-semibold rounded-xl shadow-sm ${T}`;
   const Card = ({ item, kind }) => {
     const isS = kind === "service";
     const active = isS ? item.id in sel : !!cart[item.id];
     const out = !isS && item.stock <= 0;
     return (
-      <div className={`${CARD} p-3 md:p-4 flex md:flex-col gap-3 ${active ? "ring-2 ring-[#0F3D2E]" : ""}`}>
-        <Img src={item.photo} className="w-24 h-24 shrink-0 rounded-2xl md:w-full md:h-auto md:aspect-[16/10]" />
-        <div className="flex-1 min-w-0 flex flex-col">
-          <h3 className="font-bold leading-tight truncate">{item.name || "Sans nom"}</h3>
-          <p className={`text-xs ${MUTED} mt-0.5 line-clamp-2`}>{isS ? `${item.duration} min` : item.desc || `${item.stock} en stock`}</p>
-          <div className="mt-auto pt-2 flex items-center justify-between gap-2">
-            <span className="font-bold text-[#A8611B] text-sm">{fmt(item.price)}</span>
+      <div className={`${CARD} rounded-2xl p-2.5 sm:p-3 flex flex-col ${active ? "ring-2 ring-[#0F3D2E]" : ""}`}>
+        <Img src={item.photo} className="aspect-square w-full rounded-2xl" />
+        <div className="flex-1 flex flex-col pt-2.5 px-0.5">
+          <h3 className="font-bold text-sm leading-snug line-clamp-2 min-h-[2.5rem]">{item.name || "Sans nom"}</h3>
+          <p className={`text-[11px] ${MUTED} mt-0.5`}>{isS ? `${item.duration} min` : item.stock > 0 ? `${item.stock} en stock` : "Épuisé"}</p>
+          <p className="font-bold text-[#A8611B] text-sm mt-1">{fmt(item.price)}</p>
+          <div className="mt-2.5">
             {isS ? (
-              <button onClick={() => toggleS(item.id)} className={`${active ? GREEN : GOLD} px-3.5 py-2 text-xs rounded-2xl`}>{active ? "Choisi" : "Ajouter"}</button>
+              <button onClick={() => toggleS(item.id)} className={`${active ? GREEN : BTN} w-full py-2 text-xs rounded-xl`}>{active ? "Choisi" : "Ajouter"}</button>
             ) : cart[item.id] ? (
-              <div className="flex items-center gap-2">
-                <button onClick={() => addP(item, -1)} className={`${SAND} w-8 h-8 rounded-full font-bold`}>−</button>
-                <span className="font-bold text-sm w-4 text-center">{cart[item.id]}</span>
-                <button onClick={() => addP(item, 1)} className={`${GREEN} w-8 h-8 rounded-full`}>+</button>
+              <div className="flex items-center justify-between">
+                <button onClick={() => addP(item, -1)} className={`${SAND} w-9 h-9 rounded-xl font-bold`}>−</button>
+                <span className="font-bold text-sm">{cart[item.id]}</span>
+                <button onClick={() => addP(item, 1)} className={`${GREEN} w-9 h-9 rounded-xl`}>+</button>
               </div>
             ) : (
-              <button disabled={out} onClick={() => addP(item, 1)} className={`${out ? SAND : GOLD} px-3.5 py-2 text-xs rounded-2xl`}>{out ? "Épuisé" : "Ajouter au panier"}</button>
+              <button disabled={out} onClick={() => addP(item, 1)} className={`${out ? SAND : BTN} w-full py-2 text-xs rounded-xl`}>{out ? "Épuisé" : "Ajouter"}</button>
             )}
           </div>
         </div>
@@ -339,7 +341,7 @@ function Client({ data, upd, openPin }) {
     <div className="pb-28">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4">
         <div className="relative">
-          <Img src={c.cover} className="h-56 sm:h-72 lg:h-[22rem] w-full rounded-3xl" />
+          <Img src={c.cover} className="h-48 sm:h-64 md:h-80 w-full rounded-3xl overflow-hidden" />
           <div className="absolute inset-0 rounded-3xl bg-gradient-to-t from-[#0F3D2E]/80 via-[#0F3D2E]/20 to-transparent" />
           <div className="absolute left-4 right-4 bottom-4 sm:left-6 sm:bottom-6 text-white">
             <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full mb-2 ${open ? "bg-emerald-600" : "bg-[#D98A3C]"}`}>
@@ -350,11 +352,11 @@ function Client({ data, upd, openPin }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-3 mt-4 max-w-xl">
+        <div className="grid grid-cols-4 gap-2 mt-4 max-w-md mx-auto sm:mx-0">
           {pills.map((p) => p.href ? (
-            <a key={p.label} href={p.href} target="_blank" rel="noreferrer" className={pillCls}><p.icon size={20} />{p.label}</a>
+            <a key={p.label} href={p.href} target="_blank" rel="noreferrer" className={pillWrap}><span className={pillBox}><p.icon size={20} /></span>{p.label}</a>
           ) : (
-            <button key={p.label} onClick={p.on} className={pillCls}><p.icon size={20} />{p.label}</button>
+            <button key={p.label} onClick={p.on} className={pillWrap}><span className={pillBox}><p.icon size={20} /></span>{p.label}</button>
           ))}
         </div>
 
@@ -370,7 +372,7 @@ function Client({ data, upd, openPin }) {
 
         {showS && tab === "services" && (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mt-5">{services.map((s) => <Card key={s.id} item={s} kind="service" />)}</div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5 mt-5">{services.map((s) => <Card key={s.id} item={s} kind="service" />)}</div>
             {chosen.length > 0 && (
               <section className={`${CARD} p-5 mt-6`}>
                 <h2 className="font-bold text-lg mb-4 flex items-center gap-2"><Calendar size={18} />Votre rendez-vous</h2>
@@ -412,7 +414,7 @@ function Client({ data, upd, openPin }) {
         )}
 
         {showP && (tab === "shop" || !showS) && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mt-5">{products.map((p) => <Card key={p.id} item={p} kind="product" />)}</div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5 mt-5">{products.map((p) => <Card key={p.id} item={p} kind="product" />)}</div>
         )}
         {footer}
       </div>
