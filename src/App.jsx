@@ -1,413 +1,1065 @@
 import React, { useState, useEffect } from "react";
 import {
-  Star, MapPin, Navigation, Clock, Plus, Minus, Check, Copy, X, ChevronRight,
-  ShoppingBag, Scissors, Store, MessageCircle, LayoutDashboard, Users, Wallet,
-  Smile, Send, Sparkles, BadgeCheck, Landmark, Smartphone, CalendarDays, Heart,
+  MapPin, Star, Clock, Navigation, Plus, Minus, X, ShoppingBag, Scissors, Check,
+  Copy, MessageCircle, Trash2, ChevronRight, Users, Settings, ClipboardList,
+  ArrowLeft, Wallet, TrendingUp, Banknote, UserCheck, Lock, Sparkles, Phone,
+  CalendarDays, Smartphone, Store, Package, Crown
 } from "lucide-react";
 
-const U = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=400&q=80`;
-const HERO = "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1200&q=80";
-const SHOP_WA = "24177000000";
-const PAY_NUMBER = "077 00 00 00";
-const STORAGE_KEY = "nexapp_orders_v1";
+const STORAGE_KEY = "nexapp_v2_data";
 
-const SERVICES = [
-  { id: "s1", name: "Coiffure & Brushing Signature", price: 25000, duration: "1h 30", img: U("photo-1522337360788-8b13dee7a37e"), left: 3 },
-  { id: "s2", name: "Pose Gel & Nail Art", price: 18000, duration: "1h 15", img: U("photo-1604654894610-df63bc536371"), left: 5 },
-  { id: "s3", name: "Soin Visage Éclat Doré", price: 30000, duration: "1h", img: U("photo-1570172619644-dfd03ed5d881"), left: 2 },
-  { id: "s4", name: "Massage Relaxant 60 min", price: 35000, duration: "1h", img: U("photo-1519823551278-64ac92734fb1"), left: 4 },
-];
-const PRODUCTS = [
-  { id: "p1", name: "Sérum Éclat Vitamine C", price: 22000, duration: "Stock boutique", img: U("photo-1608248543803-ba4f8c70ae0b"), left: 3 },
-  { id: "p2", name: "Huile Précieuse Cheveux", price: 15000, duration: "Stock boutique", img: U("photo-1556228720-195a672e8a03"), left: 12 },
-  { id: "p3", name: "Palette Maquillage Nude", price: 28000, duration: "Stock boutique", img: U("photo-1522335789203-aabd1fc54bc9"), left: 1 },
-  { id: "p4", name: "Crème Hydratante Karité", price: 12000, duration: "Stock boutique", img: U("photo-1596462502278-27bfdc403348"), left: 8 },
-];
-const ALL = [...SERVICES, ...PRODUCTS];
-const REVIEWS = [
-  { n: "Nadège M.", t: "Accueil chaleureux et résultat magnifique. Je reviens chaque mois.", d: "Il y a 2 jours" },
-  { n: "Christelle O.", t: "Le soin visage est une merveille, personnel très professionnel.", d: "Il y a 1 semaine" },
-  { n: "Brice A.", t: "Commande faite sur WhatsApp, confirmée en 5 minutes. Parfait.", d: "Il y a 2 semaines" },
-];
-const SLOTS = ["10:00", "11:30", "14:00", "16:30"];
-const STATUS = {
-  "En attente": "bg-amber-100 text-amber-700",
-  "Confirmé": "bg-emerald-100 text-emerald-700",
-  "Terminé / Livré": "bg-zinc-200 text-zinc-700",
+const uid = () => Math.random().toString(36).slice(2, 9);
+const fmt = (n) => new Intl.NumberFormat("fr-FR").format(Math.round(n || 0)) + " FCFA";
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+const SLOTS = [];
+for (let h = 9; h <= 18; h++) SLOTS.push(String(h).padStart(2, "0") + ":00");
+
+const DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+
+const seedOrders = () => {
+  const d = (offset) => {
+    const x = new Date();
+    x.setDate(x.getDate() - offset);
+    return x.toISOString().slice(0, 10);
+  };
+  return [
+    {
+      id: "CMD-1001", createdAt: new Date().toISOString(), customer: "Nadège M.",
+      date: d(0), mode: "mobile", status: "Confirmé", paid: 15000,
+      services: [{ id: "s1", name: "Soin visage éclat", price: 25000, slot: "10:00", date: d(0), providerId: "p1", providerName: "Ornella" }],
+      products: [{ id: "pr1", name: "Huile de karité pure", qty: 1, price: 8500 }],
+      total: 33500
+    },
+    {
+      id: "CMD-1002", createdAt: new Date().toISOString(), customer: "Chantal O.",
+      date: d(0), mode: "place", status: "En attente", paid: 0,
+      services: [{ id: "s3", name: "Pose de vernis semi-permanent", price: 12000, slot: "14:00", date: d(0), providerId: "p3", providerName: "Estelle" }],
+      products: [], total: 12000
+    },
+    {
+      id: "CMD-1003", createdAt: new Date().toISOString(), customer: "Prisca A.",
+      date: d(2), mode: "mobile", status: "Terminé", paid: 20000,
+      services: [{ id: "s2", name: "Tresses africaines", price: 40000, slot: "09:00", date: d(2), providerId: "p2", providerName: "Judith" }],
+      products: [], total: 40000
+    },
+    {
+      id: "CMD-1004", createdAt: new Date().toISOString(), customer: "Ingrid B.",
+      date: d(5), mode: "place", status: "Livré", paid: 0,
+      services: [], products: [{ id: "pr2", name: "Sérum éclat vitamine C", qty: 2, price: 18000 }],
+      total: 36000
+    },
+    {
+      id: "CMD-1005", createdAt: new Date().toISOString(), customer: "Merveille K.",
+      date: d(12), mode: "mobile", status: "Terminé", paid: 30000,
+      services: [{ id: "s4", name: "Massage relaxant 60 min", price: 30000, slot: "16:00", date: d(12), providerId: "p1", providerName: "Ornella" }],
+      products: [], total: 30000
+    },
+    {
+      id: "CMD-1006", createdAt: new Date().toISOString(), customer: "Sandrine E.",
+      date: d(40), mode: "place", status: "Terminé", paid: 0,
+      services: [{ id: "s2", name: "Tresses africaines", price: 40000, slot: "11:00", date: d(40), providerId: "p2", providerName: "Judith" }],
+      products: [], total: 40000
+    }
+  ];
 };
-const NEXT = { "En attente": "Confirmé", "Confirmé": "Terminé / Livré" };
-const fmt = (n) => n.toLocaleString("fr-FR").replace(/\u202f|\u00a0/g, " ") + " FCFA";
 
-const SEED = [
-  { id: "NX-1042", client: "Nadège M.", items: "Coiffure & Brushing Signature", total: 25000, slot: "Aujourd'hui · 10:00", pay: "Avance Mobile Money", status: "Confirmé", phone: "24177111111" },
-  { id: "NX-1041", client: "Christelle O.", items: "Soin Visage Éclat Doré ×1, Sérum Éclat ×1", total: 52000, slot: "Aujourd'hui · 14:00", pay: "Sur place", status: "En attente", phone: "24166222222" },
-  { id: "NX-1040", client: "Brice A.", items: "Huile Précieuse Cheveux ×2", total: 30000, slot: "Hier · 16:30", pay: "Livraison", status: "Terminé / Livré", phone: "24174333333" },
-];
+const defaultData = () => ({
+  config: {
+    activity: "both",
+    name: "Institut & Concept Store Élégance",
+    quartier: "Quartier Louis",
+    address: "Boulevard de l'Indépendance, face à la pharmacie Louis, Libreville",
+    gps: "https://maps.google.com/?q=0.3924,9.4536",
+    whatsapp: "24174000000",
+    momo: "074 00 00 00",
+    cover: "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=900&q=80",
+    rating: 4.9,
+    hours: {
+      lundi: { open: "09:00", close: "18:00", closed: false },
+      mardi: { open: "09:00", close: "18:00", closed: false },
+      mercredi: { open: "09:00", close: "18:00", closed: false },
+      jeudi: { open: "09:00", close: "18:00", closed: false },
+      vendredi: { open: "09:00", close: "18:00", closed: false },
+      samedi: { open: "09:00", close: "17:00", closed: false },
+      dimanche: { open: "09:00", close: "13:00", closed: true }
+    }
+  },
+  providers: [
+    { id: "p1", name: "Ornella" },
+    { id: "p2", name: "Judith" },
+    { id: "p3", name: "Estelle" }
+  ],
+  services: [
+    { id: "s1", name: "Soin visage éclat", duration: 60, price: 25000, photo: "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=500&q=80", providerIds: ["p1", "p3"] },
+    { id: "s2", name: "Tresses africaines", duration: 180, price: 40000, photo: "https://images.unsplash.com/photo-1605497788044-5a32c7078486?w=500&q=80", providerIds: ["p2"] },
+    { id: "s3", name: "Pose de vernis semi-permanent", duration: 45, price: 12000, photo: "https://images.unsplash.com/photo-1604654894610-df63bc536371?w=500&q=80", providerIds: ["p3", "p1"] },
+    { id: "s4", name: "Massage relaxant 60 min", duration: 60, price: 30000, photo: "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=500&q=80", providerIds: ["p1"] },
+    { id: "s5", name: "Brushing & coiffure", duration: 60, price: 15000, photo: "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=500&q=80", providerIds: ["p2", "p3"] }
+  ],
+  products: [
+    { id: "pr1", name: "Huile de karité pure", stock: 14, price: 8500, photo: "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=500&q=80", description: "Karité brut, hydratation intense visage et corps." },
+    { id: "pr2", name: "Sérum éclat vitamine C", stock: 8, price: 18000, photo: "https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=500&q=80", description: "Illumine et uniformise le teint." },
+    { id: "pr3", name: "Savon noir africain", stock: 25, price: 3500, photo: "https://images.unsplash.com/photo-1600857062241-98e5dba7f214?w=500&q=80", description: "" },
+    { id: "pr4", name: "Bougie parfumée vanille", stock: 3, price: 9000, photo: "https://images.unsplash.com/photo-1602874801007-bd36c3a8b3a1?w=500&q=80", description: "Ambiance spa à la maison." }
+  ],
+  orders: seedOrders()
+});
 
-function Img({ src, className }) {
-  const [ok, setOk] = useState(true);
-  return ok ? (
-    <img src={src} alt="" loading="lazy" onError={() => setOk(false)} className={`object-cover ${className}`} />
-  ) : (
-    <div className={`bg-gradient-to-br from-zinc-200 to-zinc-100 ${className}`} />
-  );
-}
+const loadData = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.config && parsed.services) return parsed;
+    }
+  } catch (e) {}
+  return defaultData();
+};
+
+const isOpenNow = (config) => {
+  const now = new Date();
+  const h = config.hours[DAYS[now.getDay()]];
+  if (!h || h.closed) return false;
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const [oh, om] = h.open.split(":").map(Number);
+  const [ch, cm] = h.close.split(":").map(Number);
+  return cur >= oh * 60 + om && cur < ch * 60 + cm;
+};
+
+const hoursSummary = (config) => {
+  const h = config.hours[DAYS[new Date().getDay()]];
+  if (!h || h.closed) return "Fermé aujourd'hui";
+  return `Aujourd'hui ${h.open} – ${h.close}`;
+};
+
+const inPeriod = (dateStr, period) => {
+  const d = new Date(dateStr + "T00:00:00");
+  const now = new Date();
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (period === "today") return d.getTime() === t0.getTime();
+  if (period === "week") {
+    const day = (t0.getDay() + 6) % 7;
+    const start = new Date(t0);
+    start.setDate(t0.getDate() - day);
+    return d >= start && d <= t0;
+  }
+  if (period === "month") return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  if (period === "year") return d.getFullYear() === now.getFullYear();
+  return true;
+};
+
+const statusStyle = {
+  "En attente": "bg-amber-100 text-amber-700",
+  "Confirmé": "bg-sky-100 text-sky-700",
+  "Terminé": "bg-emerald-100 text-emerald-700",
+  "Livré": "bg-emerald-100 text-emerald-700"
+};
 
 export default function App() {
-  const [view, setView] = useState("client");
-  const [tab, setTab] = useState("services");
-  const [cart, setCart] = useState({});
-  const [sheet, setSheet] = useState(false);
-  const [day, setDay] = useState(0);
-  const [slot, setSlot] = useState("10:00");
-  const [pay, setPay] = useState("momo");
-  const [copied, setCopied] = useState(false);
+  const [data, setData] = useState(loadData);
+  const [view, setView] = useState("client"); // client | manager | owner
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState(false);
+  const [cart, setCart] = useState({ services: [], products: [] });
+  const [drawerService, setDrawerService] = useState(null);
+  const [cartOpen, setCartOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [orders, setOrders] = useState(() => {
-    try {
-      const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      return Array.isArray(s) && s.length ? s : SEED;
-    } catch { return SEED; }
-  });
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(orders)); } catch {}
-  }, [orders]);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+  }, [data]);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 2200);
     return () => clearTimeout(t);
   }, [toast]);
 
-  const lines = ALL.filter((p) => cart[p.id]);
-  const count = lines.reduce((a, p) => a + cart[p.id], 0);
-  const total = lines.reduce((a, p) => a + cart[p.id] * p.price, 0);
-  const add = (id, d = 1) => setCart((c) => {
-    const q = Math.max(0, (c[id] || 0) + d);
-    const n = { ...c }; q ? (n[id] = q) : delete n[id]; return n;
-  });
+  const { config } = data;
+  const showServices = config.activity === "services" || config.activity === "both";
+  const showShop = config.activity === "shop" || config.activity === "both";
 
-  const dayLabels = [0, 1, 2].map((i) => {
-    if (i === 0) return "Aujourd'hui";
-    if (i === 1) return "Demain";
-    const d = new Date(); d.setDate(d.getDate() + i);
-    return d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
-  });
-
-  const copyNumber = async () => {
-    try { await navigator.clipboard.writeText(PAY_NUMBER.replace(/\s/g, "")); } catch {}
-    setCopied(true); setTimeout(() => setCopied(false), 1800);
+  const submitPin = (value) => {
+    if (value === "1111") { setView("manager"); setPinOpen(false); setPin(""); setPinError(false); }
+    else if (value === "9999") { setView("owner"); setPinOpen(false); setPin(""); setPinError(false); }
+    else { setPinError(true); setTimeout(() => { setPin(""); setPinError(false); }, 600); }
   };
 
-  const order = () => {
-    const todayRevenue = orders.filter((o) => o && o.status !== "En attente" && String(o.slot || "").startsWith("Aujourd")).reduce((a, o) => a + (o.total || 0), 0);
-    const when = `${dayLabels[day]} · ${slot}`;
-    const payLabel = pay === "momo" ? "Avance Mobile Money" : "Sur place / livraison";
-    const o = {
-      id: "NX-" + (1043 + orders.length), client: "Nouveau client", items: summary, total,
-      slot: when, pay: payLabel, status: "En attente", phone: "",
-    };
-    setOrders([o, ...orders]);
-    const msg = `Bonjour Élégance 👋\nJe souhaite commander :\n${lines.map((p) => `• ${p.name} ×${cart[p.id]}`).join("\n")}\n\nTotal : ${fmt(total)}\nRDV : ${when}\nPaiement : ${payLabel}`;
-    window.open(`https://wa.me/${SHOP_WA}?text=${encodeURIComponent(msg)}`, "_blank");
-    setCart({}); setSheet(false); setToast("Commande envoyée ✓");
+  const pressKey = (k) => {
+    if (k === "del") { setPin((p) => p.slice(0, -1)); return; }
+    if (pin.length >= 4) return;
+    const next = pin + k;
+    setPin(next);
+    if (next.length === 4) setTimeout(() => submitPin(next), 150);
   };
 
-  const advance = (id) => setOrders((os) => os.map((o) => (o.id === id && NEXT[o.status] ? { ...o, status: NEXT[o.status] } : o)));
-  const relance = (o) => {
-    const msg = `Bonjour ${o.client.split(" ")[0]} 🌿\nMerci pour votre visite chez Élégance ! Comment s'est passée votre expérience ? Votre avis compte beaucoup pour nous : répondez simplement par une note de 1 à 5 ⭐`;
-    window.open(`https://wa.me/${o.phone || SHOP_WA}?text=${encodeURIComponent(msg)}`, "_blank");
-  };
+  const closePin = () => { setPinOpen(false); setPin(""); setPinError(false); };
 
-  const todayRevenue = orders.filter((o) => o.status !== "En attente" && o.slot.startsWith("Aujourd")).reduce((a, o) => a + o.total, 0);
-  const running = orders.filter((o) => o.status !== "Terminé / Livré").length;
+  const updateData = (patch) => setData((d) => ({ ...d, ...patch }));
 
-  const Card = ({ p, service }) => {
-    const q = cart[p.id] || 0;
-    return (
-      <div className="flex gap-3.5 p-3 bg-white rounded-3xl border border-zinc-100 shadow-sm">
-        <Img src={p.img} className="w-24 h-24 rounded-2xl shrink-0" />
-        <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-          <div>
-            <h3 className="font-semibold text-zinc-900 leading-snug text-[15px]">{p.name}</h3>
-            <div className="flex flex-wrap items-center gap-2 mt-1.5">
-              <span className="flex items-center gap-1 text-xs text-zinc-500"><Clock size={12} />{p.duration}</span>
-              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${p.left <= 3 ? "bg-amber-100 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
-                {p.left <= 3 ? `Plus que ${p.left} dispo${p.left > 1 ? "s" : ""}` : `${p.left} dispos`}
-              </span>
+  return (
+    <div className="bg-zinc-950 min-h-screen font-sans antialiased">
+      <div className="max-w-[430px] mx-auto min-h-screen bg-white shadow-2xl relative overflow-x-hidden">
+        {view === "client" && (
+          <ClientSpace
+            data={data} updateData={updateData} cart={cart} setCart={setCart}
+            showServices={showServices} showShop={showShop}
+            drawerService={drawerService} setDrawerService={setDrawerService}
+            cartOpen={cartOpen} setCartOpen={setCartOpen}
+            onNexappDouble={() => setPinOpen(true)} setToast={setToast}
+          />
+        )}
+        {view === "manager" && (
+          <ManagerSpace
+            data={data} updateData={updateData}
+            onBack={() => setView("client")} setToast={setToast}
+          />
+        )}
+        {view === "owner" && (
+          <OwnerSpace
+            data={data} onBack={() => setView("client")}
+            onManager={() => setView("manager")}
+          />
+        )}
+
+        {pinOpen && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+            <div className="w-full max-w-[430px] px-6">
+              <div className="bg-white rounded-3xl p-6 shadow-2xl">
+                <div className="flex justify-between items-start mb-2">
+                  <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center">
+                    <Lock size={20} />
+                  </div>
+                  <button onClick={closePin} className="p-2 -m-2 text-zinc-400"><X size={20} /></button>
+                </div>
+                <h3 className="text-lg font-semibold text-zinc-900">Accès privé</h3>
+                <p className="text-sm text-zinc-500 mb-5">Saisissez votre code PIN à 4 chiffres</p>
+                <div className={`flex justify-center gap-3 mb-6 ${pinError ? "animate-pulse" : ""}`}>
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className={`w-12 h-14 rounded-xl border-2 flex items-center justify-center text-xl ${
+                      pinError ? "border-red-400 bg-red-50" : pin.length > i ? "border-zinc-900 bg-zinc-50" : "border-zinc-200"
+                    }`}>
+                      {pin.length > i ? "•" : ""}
+                    </div>
+                  ))}
+                </div>
+                {pinError && <p className="text-center text-sm text-red-500 -mt-3 mb-3">Code incorrect</p>}
+                <div className="grid grid-cols-3 gap-2">
+                  {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((k) => (
+                    <button key={k} onClick={() => pressKey(k)} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 text-xl font-medium text-zinc-900">{k}</button>
+                  ))}
+                  <div />
+                  <button onClick={() => pressKey("0")} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 text-xl font-medium text-zinc-900">0</button>
+                  <button onClick={() => pressKey("del")} className="h-14 rounded-2xl bg-zinc-100 active:bg-zinc-200 flex items-center justify-center text-zinc-600"><ArrowLeft size={20} /></button>
+                </div>
+              </div>
             </div>
           </div>
-          <div className="flex items-end justify-between">
-            <span className="font-extrabold text-zinc-900">{fmt(p.price)}</span>
-            {q ? (
-              <div className="flex items-center gap-2 bg-zinc-900 text-white rounded-full p-1">
-                <button onClick={() => add(p.id, -1)} className="w-7 h-7 grid place-items-center rounded-full active:bg-zinc-700"><Minus size={14} /></button>
-                <span className="text-sm font-bold w-4 text-center">{q}</span>
-                <button onClick={() => add(p.id)} className="w-7 h-7 grid place-items-center rounded-full bg-emerald-500 active:bg-emerald-600"><Plus size={14} /></button>
-              </div>
-            ) : (
-              <button onClick={() => add(p.id)} aria-label="Ajouter" className="w-10 h-10 grid place-items-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 active:scale-90 transition">
-                <Plus size={20} strokeWidth={2.5} />
-              </button>
-            )}
+        )}
+
+        {toast && (
+          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] bg-zinc-900 text-white text-sm px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+            <Check size={14} className="text-emerald-400" /> {toast}
           </div>
-        </div>
+        )}
       </div>
-    );
+    </div>
+  );
+}
+
+/* ---------------------------------- CLIENT ---------------------------------- */
+
+function ClientSpace({ data, updateData, cart, setCart, showServices, showShop, drawerService, setDrawerService, cartOpen, setCartOpen, onNexappDouble, setToast }) {
+  const { config, services, products, providers } = data;
+  const open = isOpenNow(config);
+  const cartCount = cart.services.length + cart.products.reduce((a, p) => a + p.qty, 0);
+  const cartTotal =
+    cart.services.reduce((a, s) => a + s.price, 0) +
+    cart.products.reduce((a, p) => a + p.price * p.qty, 0);
+  const [tab, setTab] = useState(showServices ? "services" : "shop");
+
+  useEffect(() => {
+    if (showServices && !showShop) setTab("services");
+    else if (showShop && !showServices) setTab("shop");
+  }, [showServices, showShop]);
+
+  const addProduct = (p) => {
+    const inCart = cart.products.find((x) => x.id === p.id);
+    const qty = inCart ? inCart.qty : 0;
+    if (qty >= p.stock) { setToast("Stock maximum atteint"); return; }
+    setCart((c) => ({
+      ...c,
+      products: inCart
+        ? c.products.map((x) => (x.id === p.id ? { ...x, qty: x.qty + 1 } : x))
+        : [...c.products, { id: p.id, name: p.name, price: p.price, qty: 1, photo: p.photo }]
+    }));
+    setToast("Ajouté au panier");
   };
 
   return (
-    <div className="bg-zinc-950 min-h-screen">
-      <div className="relative max-w-[430px] mx-auto min-h-screen bg-white shadow-2xl overflow-x-hidden">
-        {/* Barre démo */}
-        <div className="sticky top-0 z-30 px-4 pt-3 pb-2 bg-zinc-900/90 backdrop-blur-xl">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 text-white font-bold text-sm mr-auto">
-              <span className="w-6 h-6 rounded-lg bg-emerald-500 grid place-items-center"><Sparkles size={14} /></span>
-              Nexapp <span className="text-[10px] font-semibold text-amber-300 bg-amber-300/10 px-1.5 py-0.5 rounded-full">Démo</span>
-            </div>
-            <div className="flex bg-zinc-800 rounded-full p-1 text-xs font-semibold">
-              {[["client", "Vue Client", Smartphone], ["manager", "Vue Gérant", LayoutDashboard]].map(([k, l, I]) => (
-                <button key={k} onClick={() => setView(k)} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition ${view === k ? "bg-white text-zinc-900" : "text-zinc-400"}`}>
-                  <I size={13} />{l}
-                </button>
-              ))}
+    <div className="pb-28">
+      {/* Cover */}
+      <div className="relative h-56">
+        <img src={config.cover} alt="" className="w-full h-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+        <div className="absolute top-4 left-4">
+          <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md ${open ? "bg-emerald-500/90 text-white" : "bg-zinc-900/80 text-zinc-100"}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${open ? "bg-white animate-pulse" : "bg-zinc-400"}`} />
+            {open ? "Ouvert" : "Fermé"}
+          </span>
+        </div>
+      </div>
+
+      <div className="px-5 -mt-10 relative">
+        <div className="bg-white rounded-3xl shadow-xl shadow-zinc-200/70 border border-zinc-100 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-xl font-bold text-zinc-900 leading-tight">{config.name}</h1>
+            <div className="flex items-center gap-1 bg-amber-50 text-amber-600 px-2.5 py-1 rounded-full text-sm font-semibold shrink-0">
+              <Star size={14} className="fill-amber-500 text-amber-500" /> {config.rating}
             </div>
           </div>
-        </div>
+          <p className="text-xs text-zinc-500 mt-1 flex items-center gap-1"><Clock size={12} /> {hoursSummary(config)}</p>
 
-        {view === "client" ? (
-          <div className="pb-36">
-            {/* Hero */}
-            <div className="relative h-80">
-              <Img src={HERO} className="absolute inset-0 w-full h-full" />
-              <div className="absolute inset-0 bg-gradient-to-t from-zinc-900 via-zinc-900/50 to-transparent" />
-              <button className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 backdrop-blur grid place-items-center text-white"><Heart size={18} /></button>
-              <div className="absolute bottom-0 inset-x-0 p-5 text-white">
-                <div className="inline-flex items-center gap-2 bg-emerald-500/20 backdrop-blur border border-emerald-400/40 text-emerald-300 text-xs font-semibold px-3 py-1.5 rounded-full">
-                  <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" /></span>
-                  Ouvert jusqu'à 19h30
-                </div>
-                <h1 className="mt-3 text-[28px] leading-8 font-extrabold tracking-tight">Institut & Concept Store Élégance</h1>
-                <div className="flex items-center gap-2 mt-2 text-sm">
-                  <Star size={16} className="fill-amber-400 text-amber-400" />
-                  <b>4.9 ★</b><span className="text-zinc-300">(128 avis)</span>
-                  <BadgeCheck size={16} className="text-emerald-400 ml-1" /><span className="text-zinc-300">Vérifié</span>
-                </div>
+          <div className="mt-4 rounded-2xl bg-zinc-50 border border-zinc-100 p-4">
+            <div className="flex gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                <MapPin size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-zinc-900 text-sm">{config.quartier}, Libreville</p>
+                <p className="text-xs text-zinc-500 mt-0.5 leading-relaxed">{config.address}</p>
               </div>
             </div>
+            <a href={config.gps} target="_blank" rel="noreferrer" className="mt-3 w-full flex items-center justify-center gap-2 bg-zinc-900 text-white text-sm font-medium py-2.5 rounded-xl active:scale-[0.98] transition">
+              <Navigation size={15} /> Itinéraire GPS
+            </a>
+          </div>
+        </div>
+      </div>
 
-            {/* Localisation */}
-            <div className="px-4 -mt-1 pt-4">
-              <div className="rounded-3xl border border-zinc-100 shadow-sm overflow-hidden">
-                <div className="relative h-28 bg-zinc-100 overflow-hidden">
-                  <div className="absolute inset-0 opacity-60" style={{ backgroundImage: "linear-gradient(#d4d4d8 1px,transparent 1px),linear-gradient(90deg,#d4d4d8 1px,transparent 1px)", backgroundSize: "28px 28px" }} />
-                  <div className="absolute -left-6 top-12 w-[120%] h-3 bg-white rotate-[-8deg]" />
-                  <div className="absolute left-10 -top-4 h-40 w-3 bg-white rotate-12" />
-                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-                    <span className="absolute inset-0 rounded-full bg-emerald-500/30 animate-ping" />
-                    <span className="relative w-10 h-10 rounded-full bg-emerald-500 text-white grid place-items-center shadow-lg"><MapPin size={20} /></span>
+      {/* Tabs when both */}
+      {showServices && showShop && (
+        <div className="px-5 mt-6">
+          <div className="grid grid-cols-2 bg-zinc-100 p-1 rounded-2xl">
+            {[["services", "Prestations", Scissors], ["shop", "Boutique", ShoppingBag]].map(([k, label, Icon]) => (
+              <button key={k} onClick={() => setTab(k)} className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition ${tab === k ? "bg-white shadow text-zinc-900" : "text-zinc-500"}`}>
+                <Icon size={15} /> {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Services */}
+      {showServices && tab === "services" && (
+        <section className="px-5 mt-6">
+          <h2 className="text-lg font-bold text-zinc-900 mb-3">Nos prestations</h2>
+          <div className="space-y-3">
+            {services.map((s) => (
+              <button key={s.id} onClick={() => setDrawerService(s)} className="w-full flex gap-3 text-left bg-white border border-zinc-100 rounded-2xl p-3 shadow-sm active:scale-[0.99] transition">
+                <img src={s.photo} alt="" className="w-20 h-20 rounded-xl object-cover bg-zinc-100 shrink-0" />
+                <div className="flex-1 min-w-0 flex flex-col justify-between">
+                  <div>
+                    <p className="font-semibold text-zinc-900 text-sm leading-tight">{s.name}</p>
+                    <p className="text-xs text-zinc-500 mt-1 flex items-center gap-1"><Clock size={11} /> {s.duration} min</p>
                   </div>
+                  <p className="text-sm font-bold text-emerald-600">{fmt(s.price)}</p>
                 </div>
-                <div className="p-4 space-y-3">
-                  <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3">
-                    <Landmark size={18} className="text-amber-600 mt-0.5 shrink-0" />
-                    <div>
-                      <p className="text-xs font-bold text-amber-700">Repère exact</p>
-                      <p className="text-sm text-zinc-800 font-medium">Quartier Louis, face à la pharmacie, 2e portail bleu</p>
+                <div className="self-center w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center shrink-0">
+                  <Plus size={16} />
+                </div>
+              </button>
+            ))}
+            {services.length === 0 && <p className="text-sm text-zinc-400 text-center py-6">Aucune prestation disponible.</p>}
+          </div>
+        </section>
+      )}
+
+      {/* Shop */}
+      {showShop && tab === "shop" && (
+        <section className="px-5 mt-6">
+          <h2 className="text-lg font-bold text-zinc-900 mb-3">La boutique</h2>
+          <div className="grid grid-cols-2 gap-3">
+            {products.map((p) => {
+              const inCart = cart.products.find((x) => x.id === p.id);
+              const left = p.stock - (inCart ? inCart.qty : 0);
+              return (
+                <div key={p.id} className="bg-white border border-zinc-100 rounded-2xl overflow-hidden shadow-sm flex flex-col">
+                  <div className="relative">
+                    <img src={p.photo} alt="" className="w-full h-32 object-cover bg-zinc-100" />
+                    <span className={`absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full ${p.stock <= 0 ? "bg-red-500 text-white" : p.stock <= 5 ? "bg-amber-400 text-amber-950" : "bg-white/90 text-zinc-700"}`}>
+                      {p.stock <= 0 ? "Épuisé" : `${left} restant${left > 1 ? "s" : ""}`}
+                    </span>
+                  </div>
+                  <div className="p-3 flex flex-col flex-1">
+                    <p className="text-sm font-semibold text-zinc-900 leading-tight">{p.name}</p>
+                    {p.description && <p className="text-[11px] text-zinc-500 mt-1 line-clamp-2">{p.description}</p>}
+                    <div className="mt-auto pt-2 flex items-center justify-between">
+                      <p className="text-sm font-bold text-emerald-600">{fmt(p.price)}</p>
+                      <button disabled={left <= 0} onClick={() => addProduct(p)} className="w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center disabled:opacity-30 active:scale-90 transition">
+                        <Plus size={15} />
+                      </button>
                     </div>
                   </div>
-                  <a href="https://www.google.com/maps/search/?api=1&query=Quartier+Louis+Libreville" target="_blank" rel="noreferrer"
-                    className="flex items-center justify-center gap-2 w-full bg-zinc-900 text-white font-semibold py-3.5 rounded-2xl active:scale-[.98] transition">
-                    <Navigation size={17} /> Itinéraire GPS
-                  </a>
                 </div>
-              </div>
-            </div>
+              );
+            })}
+          </div>
+          {products.length === 0 && <p className="text-sm text-zinc-400 text-center py-6">Aucun article en boutique.</p>}
+        </section>
+      )}
 
-            {/* Onglets */}
-            <div className="sticky top-[52px] z-20 bg-white/90 backdrop-blur px-4 py-3">
-              <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                {[["services", "Prestations & RDV", Scissors], ["shop", "Boutique & Stock", Store], ["reviews", "Avis Clients", Star]].map(([k, l, I]) => (
-                  <button key={k} onClick={() => setTab(k)}
-                    className={`flex items-center gap-1.5 whitespace-nowrap px-4 py-2.5 rounded-full text-sm font-semibold transition ${tab === k ? "bg-zinc-900 text-white shadow-lg" : "bg-zinc-100 text-zinc-600"}`}>
-                    <I size={15} />{l}
+      {/* Footer */}
+      <footer className="mt-12 pb-6 text-center">
+        <p className="text-xs text-zinc-400 select-none">
+          Propulsé par{" "}
+          <span onDoubleClick={onNexappDouble} className="font-semibold text-zinc-500 cursor-default">Nexapp</span>{" "}
+          © 2026
+        </p>
+      </footer>
+
+      {/* Floating cart bar */}
+      {cartCount > 0 && !cartOpen && !drawerService && (
+        <div className="fixed bottom-4 left-0 right-0 z-40 px-4 pointer-events-none">
+          <div className="max-w-[430px] mx-auto pointer-events-auto">
+            <button onClick={() => setCartOpen(true)} className="w-full bg-zinc-900 text-white rounded-2xl px-5 py-4 flex items-center justify-between shadow-2xl active:scale-[0.99] transition">
+              <span className="flex items-center gap-3">
+                <span className="relative">
+                  <ShoppingBag size={20} />
+                  <span className="absolute -top-2 -right-2 bg-emerald-500 text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">{cartCount}</span>
+                </span>
+                <span className="text-sm font-medium">Voir mon panier</span>
+              </span>
+              <span className="text-sm font-bold">{fmt(cartTotal)}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {drawerService && (
+        <BookingDrawer
+          service={drawerService} data={data}
+          onClose={() => setDrawerService(null)}
+          onAdd={(item) => {
+            setCart((c) => ({ ...c, services: [...c.services, item] }));
+            setDrawerService(null);
+            setToast("Prestation ajoutée");
+          }}
+          cart={cart}
+        />
+      )}
+
+      {cartOpen && (
+        <CartDrawer
+          data={data} updateData={updateData} cart={cart} setCart={setCart}
+          total={cartTotal} onClose={() => setCartOpen(false)} setToast={setToast}
+        />
+      )}
+    </div>
+  );
+}
+
+function BookingDrawer({ service, data, onClose, onAdd, cart }) {
+  const [date, setDate] = useState(todayStr());
+  const [slot, setSlot] = useState("");
+  const [providerId, setProviderId] = useState("");
+
+  const busy = (pid, d, s) =>
+    data.orders.some(
+      (o) => o.status !== "Terminé" || o.date >= todayStr()
+        ? o.services.some((x) => x.providerId === pid && x.date === d && x.slot === s)
+        : false
+    ) ||
+    cart.services.some((x) => x.providerId === pid && x.date === d && x.slot === s);
+
+  const availableProviders = slot
+    ? data.providers.filter((p) => service.providerIds.includes(p.id) && !busy(p.id, date, slot))
+    : [];
+
+  const slotHasProvider = (s) =>
+    data.providers.some((p) => service.providerIds.includes(p.id) && !busy(p.id, date, s));
+
+  const isPastSlot = (s) => {
+    if (date !== todayStr()) return false;
+    const now = new Date();
+    return parseInt(s.slice(0, 2), 10) * 60 <= now.getHours() * 60 + now.getMinutes();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50">
+      <div className="absolute inset-0" onClick={onClose} />
+      <div className="relative w-full max-w-[430px] bg-white rounded-t-3xl max-h-[90vh] overflow-y-auto p-5 pb-8">
+        <div className="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4" />
+        <div className="flex justify-between items-start mb-4">
+          <div>
+            <h3 className="text-lg font-bold text-zinc-900">{service.name}</h3>
+            <p className="text-sm text-zinc-500">{service.duration} min · <span className="text-emerald-600 font-semibold">{fmt(service.price)}</span></p>
+          </div>
+          <button onClick={onClose} className="p-2 -m-2 text-zinc-400"><X size={20} /></button>
+        </div>
+
+        <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mb-2"><CalendarDays size={13} /> Date</label>
+        <input type="date" min={todayStr()} value={date} onChange={(e) => { setDate(e.target.value); setSlot(""); setProviderId(""); }}
+          className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm bg-zinc-50 outline-none focus:border-zinc-900" />
+
+        <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mt-5 mb-2"><Clock size={13} /> Créneau</label>
+        <div className="grid grid-cols-4 gap-2">
+          {SLOTS.map((s) => {
+            const disabled = isPastSlot(s) || !slotHasProvider(s);
+            return (
+              <button key={s} disabled={disabled} onClick={() => { setSlot(s); setProviderId(""); }}
+                className={`py-2.5 rounded-xl text-sm font-medium border transition ${
+                  slot === s ? "bg-zinc-900 text-white border-zinc-900" : disabled ? "bg-zinc-50 text-zinc-300 border-zinc-100 line-through" : "bg-white text-zinc-800 border-zinc-200 active:bg-zinc-100"
+                }`}>
+                {s}
+              </button>
+            );
+          })}
+        </div>
+
+        {slot && (
+          <>
+            <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide flex items-center gap-1.5 mt-5 mb-2"><Users size={13} /> Prestataire disponible</label>
+            {availableProviders.length === 0 ? (
+              <p className="text-sm text-zinc-400">Aucun prestataire disponible sur ce créneau.</p>
+            ) : (
+              <div className="space-y-2">
+                {availableProviders.map((p) => (
+                  <button key={p.id} onClick={() => setProviderId(p.id)}
+                    className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition ${providerId === p.id ? "border-zinc-900 bg-zinc-50" : "border-zinc-200"}`}>
+                    <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">{p.name[0]}</div>
+                    <span className="font-medium text-sm text-zinc-900 flex-1">{p.name}</span>
+                    {providerId === p.id && <Check size={18} className="text-emerald-600" />}
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="px-4 space-y-3">
-              {tab === "services" && SERVICES.map((p) => <Card key={p.id} p={p} />)}
-              {tab === "shop" && PRODUCTS.map((p) => <Card key={p.id} p={p} />)}
-              {tab === "reviews" && (
-                <>
-                  <div className="flex items-center gap-4 bg-zinc-900 text-white rounded-3xl p-5">
-                    <div className="text-5xl font-extrabold">4.9</div>
-                    <div>
-                      <div className="flex gap-0.5">{[...Array(5)].map((_, i) => <Star key={i} size={16} className="fill-amber-400 text-amber-400" />)}</div>
-                      <p className="text-sm text-zinc-400 mt-1">128 avis · 98% de clientes satisfaites</p>
-                    </div>
-                  </div>
-                  {REVIEWS.map((r) => (
-                    <div key={r.n} className="bg-zinc-50 rounded-3xl p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-emerald-500 text-white font-bold grid place-items-center">{r.n[0]}</div>
-                        <div className="flex-1"><p className="font-semibold text-sm">{r.n}</p><p className="text-xs text-zinc-500">{r.d}</p></div>
-                        <div className="flex items-center gap-1 text-amber-500 text-sm font-bold"><Star size={14} className="fill-amber-400" />5</div>
-                      </div>
-                      <p className="text-sm text-zinc-700 mt-3 leading-relaxed">{r.t}</p>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-
-            {/* Barre panier */}
-            {count > 0 && (
-              <div className="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 p-4 bg-gradient-to-t from-white via-white to-transparent">
-                <button onClick={() => setSheet(true)} className="w-full flex items-center justify-between bg-zinc-900 text-white rounded-2xl pl-4 pr-3 py-3 shadow-2xl active:scale-[.98] transition">
-                  <span className="flex items-center gap-3">
-                    <span className="relative w-10 h-10 rounded-xl bg-white/10 grid place-items-center"><ShoppingBag size={19} />
-                      <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-[11px] font-bold w-5 h-5 rounded-full grid place-items-center">{count}</span>
-                    </span>
-                    <span className="text-left"><span className="block text-xs text-zinc-400">Total</span><span className="block font-bold">{fmt(total)}</span></span>
-                  </span>
-                  <span className="flex items-center gap-1 bg-emerald-500 px-4 py-2.5 rounded-xl font-bold text-sm">Continuer <ChevronRight size={16} /></span>
-                </button>
-              </div>
             )}
-          </div>
-        ) : (
-          <div className="bg-zinc-50 min-h-screen pb-10">
-            <div className="bg-zinc-900 text-white px-5 pt-5 pb-8 rounded-b-[2rem]">
-              <p className="text-zinc-400 text-sm">Bonjour 👋</p>
-              <h1 className="text-2xl font-extrabold">Tableau de bord</h1>
-              <p className="text-sm text-zinc-400">Institut & Concept Store Élégance</p>
-            </div>
-            <div className="px-4 -mt-5 space-y-3">
-              <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 text-white rounded-3xl p-5 shadow-xl shadow-emerald-500/20">
-                <div className="flex items-center gap-2 text-emerald-100 text-sm"><Wallet size={16} /> Chiffre du jour</div>
-                <p className="text-3xl font-extrabold mt-1">{fmt(todayRevenue)}</p>
-                <p className="text-xs text-emerald-100 mt-1">Commandes confirmées ou terminées aujourd'hui</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-white rounded-3xl p-4 shadow-sm border border-zinc-100">
-                  <Users size={18} className="text-amber-500" />
-                  <p className="text-2xl font-extrabold mt-2">{running}</p>
-                  <p className="text-xs text-zinc-500">Commandes en cours</p>
-                </div>
-                <div className="bg-white rounded-3xl p-4 shadow-sm border border-zinc-100">
-                  <Smile size={18} className="text-amber-500" />
-                  <p className="text-2xl font-extrabold mt-2">98%</p>
-                  <p className="text-xs text-zinc-500">Satisfaction</p>
-                </div>
-              </div>
+          </>
+        )}
 
-              <h2 className="font-bold text-zinc-900 pt-2 px-1">Commandes ({orders.length})</h2>
-              {orders.map((o) => (
-                <div key={o.id} className="bg-white rounded-3xl p-4 shadow-sm border border-zinc-100">
-                  <div className="flex items-start justify-between gap-2">
-                    <div><p className="font-bold text-zinc-900">{o.client}</p><p className="text-xs text-zinc-400">{o.id}</p></div>
-                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS[o.status]}`}>{o.status}</span>
+        <button
+          disabled={!slot || !providerId}
+          onClick={() => {
+            const p = data.providers.find((x) => x.id === providerId);
+            onAdd({ cartId: uid(), id: service.id, name: service.name, price: service.price, duration: service.duration, date, slot, providerId, providerName: p.name });
+          }}
+          className="mt-6 w-full bg-zinc-900 text-white py-4 rounded-2xl font-semibold disabled:opacity-30 active:scale-[0.99] transition">
+          Ajouter au panier
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CartDrawer({ data, updateData, cart, setCart, total, onClose, setToast }) {
+  const { config } = data;
+  const [name, setName] = useState("");
+  const [mode, setMode] = useState("mobile");
+  const [copied, setCopied] = useState(false);
+
+  const copyMomo = async () => {
+    try { await navigator.clipboard.writeText(config.momo); } catch (e) {}
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const changeQty = (id, delta) => {
+    const prod = data.products.find((p) => p.id === id);
+    setCart((c) => ({
+      ...c,
+      products: c.products
+        .map((x) => (x.id === id ? { ...x, qty: Math.min(Math.max(x.qty + delta, 0), prod ? prod.stock : 99) } : x))
+        .filter((x) => x.qty > 0)
+    }));
+  };
+
+  const removeService = (cartId) => setCart((c) => ({ ...c, services: c.services.filter((s) => s.cartId !== cartId) }));
+
+  const empty = cart.services.length === 0 && cart.products.length === 0;
+
+  const checkout = () => {
+    if (!name.trim()) { setToast("Indiquez votre prénom"); return; }
+    const order = {
+      id: "CMD-" + Math.floor(1000 + Math.random() * 9000),
+      createdAt: new Date().toISOString(),
+      customer: name.trim(),
+      date: todayStr(),
+      mode,
+      status: "En attente",
+      paid: mode === "mobile" ? Math.round(total * 0.5) : 0,
+      services: cart.services.map(({ cartId, ...rest }) => rest),
+      products: cart.products.map((p) => ({ id: p.id, name: p.name, qty: p.qty, price: p.price })),
+      total
+    };
+    const newProducts = data.products.map((p) => {
+      const inCart = cart.products.find((x) => x.id === p.id);
+      return inCart ? { ...p, stock: Math.max(0, p.stock - inCart.qty) } : p;
+    });
+    updateData({ orders: [order, ...data.orders], products: newProducts });
+
+    let msg = `*Nouvelle commande ${order.id}*%0A👤 ${encodeURIComponent(name.trim())}%0A`;
+    order.services.forEach((s) => {
+      msg += `%0A✂️ ${encodeURIComponent(s.name)} — ${s.date} à ${s.slot} avec ${encodeURIComponent(s.providerName)} (${encodeURIComponent(fmt(s.price))})`;
+    });
+    order.products.forEach((p) => {
+      msg += `%0A🛍️ ${p.qty} x ${encodeURIComponent(p.name)} (${encodeURIComponent(fmt(p.price * p.qty))})`;
+    });
+    msg += `%0A%0A💰 Total : ${encodeURIComponent(fmt(total))}`;
+    msg += `%0A💳 ${mode === "mobile" ? "Avance Mobile Money" : "Paiement sur place / livraison"}`;
+
+    setCart({ services: [], products: [] });
+    onClose();
+    setToast("Commande enregistrée");
+    window.open(`https://wa.me/${config.whatsapp}?text=${msg}`, "_blank");
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50">
+      <div className="absolute inset-0" onClick={onClose} />
+      <div className="relative w-full max-w-[430px] bg-white rounded-t-3xl max-h-[92vh] overflow-y-auto p-5 pb-8">
+        <div className="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4" />
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-lg font-bold text-zinc-900">Mon panier</h3>
+          <button onClick={onClose} className="p-2 -m-2 text-zinc-400"><X size={20} /></button>
+        </div>
+
+        {empty ? (
+          <p className="text-center text-sm text-zinc-400 py-10">Votre panier est vide.</p>
+        ) : (
+          <>
+            <div className="space-y-2.5">
+              {cart.services.map((s) => (
+                <div key={s.cartId} className="flex gap-3 items-center bg-zinc-50 rounded-2xl p-3">
+                  <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center text-emerald-600 shrink-0"><Scissors size={18} /></div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-zinc-900 leading-tight">{s.name}</p>
+                    <p className="text-xs text-zinc-500 mt-0.5">{s.date} · {s.slot} · avec {s.providerName}</p>
+                    <p className="text-xs font-bold text-emerald-600 mt-0.5">{fmt(s.price)}</p>
                   </div>
-                  <p className="text-sm text-zinc-600 mt-2">{o.items}</p>
-                  <div className="flex items-center gap-3 text-xs text-zinc-500 mt-2">
-                    <span className="flex items-center gap-1"><CalendarDays size={12} />{o.slot}</span>
-                    <span>{o.pay}</span>
+                  <button onClick={() => removeService(s.cartId)} className="p-2 text-zinc-400"><Trash2 size={16} /></button>
+                </div>
+              ))}
+              {cart.products.map((p) => (
+                <div key={p.id} className="flex gap-3 items-center bg-zinc-50 rounded-2xl p-3">
+                  <img src={p.photo} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-zinc-900 leading-tight">{p.name}</p>
+                    <p className="text-xs font-bold text-emerald-600 mt-0.5">{fmt(p.price * p.qty)}</p>
                   </div>
-                  <div className="flex items-center justify-between mt-3 pt-3 border-t border-zinc-100">
-                    <span className="font-extrabold">{fmt(o.total)}</span>
-                    {NEXT[o.status] && (
-                      <button onClick={() => advance(o.id)} className="text-xs font-bold bg-zinc-900 text-white px-3.5 py-2 rounded-full active:scale-95">
-                        Passer en « {NEXT[o.status]} »
-                      </button>
-                    )}
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => changeQty(p.id, -1)} className="w-7 h-7 rounded-full bg-white border border-zinc-200 flex items-center justify-center"><Minus size={13} /></button>
+                    <span className="text-sm font-semibold w-4 text-center">{p.qty}</span>
+                    <button onClick={() => changeQty(p.id, 1)} className="w-7 h-7 rounded-full bg-white border border-zinc-200 flex items-center justify-center"><Plus size={13} /></button>
                   </div>
                 </div>
               ))}
+            </div>
 
-              <button onClick={() => relance(orders.find((o) => o.status === "Terminé / Livré") || orders[0])}
-                className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/30 active:scale-[.98] transition">
-                <Send size={18} /> Relance Satisfaction WhatsApp
+            <div className="flex justify-between items-center mt-4 py-4 border-t border-zinc-100">
+              <span className="text-sm text-zinc-500">Total</span>
+              <span className="text-xl font-bold text-zinc-900">{fmt(total)}</span>
+            </div>
+
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Votre prénom"
+              className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm bg-zinc-50 outline-none focus:border-zinc-900 mb-4" />
+
+            <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wide mb-2">Mode de paiement</p>
+            <div className="space-y-2">
+              <button onClick={() => setMode("mobile")} className={`w-full text-left p-4 rounded-2xl border-2 transition ${mode === "mobile" ? "border-emerald-500 bg-emerald-50/50" : "border-zinc-200"}`}>
+                <div className="flex items-center gap-3">
+                  <Smartphone size={20} className="text-emerald-600" />
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold text-zinc-900">Avance Mobile Money (Airtel/Moov)</p>
+                    <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-semibold bg-emerald-500 text-white px-2 py-0.5 rounded-full"><Sparkles size={10} /> Confirmation prioritaire</span>
+                  </div>
+                  {mode === "mobile" && <Check size={18} className="text-emerald-600" />}
+                </div>
+                {mode === "mobile" && (
+                  <div className="mt-3 flex items-center justify-between bg-white rounded-xl border border-emerald-200 px-3 py-2.5">
+                    <div>
+                      <p className="text-[10px] text-zinc-400 uppercase">Numéro marchand</p>
+                      <p className="text-sm font-bold text-zinc-900 tracking-wide">{config.momo}</p>
+                    </div>
+                    <span onClick={(e) => { e.stopPropagation(); copyMomo(); }} className="flex items-center gap-1.5 text-xs font-semibold bg-zinc-900 text-white px-3 py-2 rounded-lg cursor-pointer">
+                      {copied ? <><Check size={13} /> Copié</> : <><Copy size={13} /> Copier</>}
+                    </span>
+                  </div>
+                )}
               </button>
-              <p className="text-xs text-zinc-400 text-center px-4">Message pré-rempli : « Merci pour votre visite chez Élégance ! Comment s'est passée votre expérience ? »</p>
+              <button onClick={() => setMode("place")} className={`w-full text-left p-4 rounded-2xl border-2 flex items-center gap-3 transition ${mode === "place" ? "border-emerald-500 bg-emerald-50/50" : "border-zinc-200"}`}>
+                <Banknote size={20} className="text-zinc-600" />
+                <p className="text-sm font-semibold text-zinc-900 flex-1">Paiement sur place / livraison</p>
+                {mode === "place" && <Check size={18} className="text-emerald-600" />}
+              </button>
+            </div>
+
+            <button onClick={checkout} className="mt-5 w-full bg-emerald-500 active:bg-emerald-600 text-white py-4 rounded-2xl font-semibold flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30">
+              <MessageCircle size={18} /> Commander sur WhatsApp
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------- MANAGER ---------------------------------- */
+
+function ManagerSpace({ data, updateData, onBack, setToast }) {
+  const [tab, setTab] = useState("orders");
+  return (
+    <div className="min-h-screen bg-zinc-50 pb-10">
+      <div className="bg-white border-b border-zinc-100 sticky top-0 z-30">
+        <div className="px-4 py-3 flex items-center justify-between">
+          <button onClick={onBack} className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 active:text-zinc-900">
+            <ArrowLeft size={16} /> Retour vue Client
+          </button>
+          <span className="text-xs font-semibold bg-zinc-900 text-white px-2.5 py-1 rounded-full">Gérant</span>
+        </div>
+        <div className="grid grid-cols-2 px-4 pb-3 gap-2">
+          {[["orders", "Commandes & RDV", ClipboardList], ["settings", "Paramètres & Catalogue", Settings]].map(([k, l, Icon]) => (
+            <button key={k} onClick={() => setTab(k)} className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold transition ${tab === k ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"}`}>
+              <Icon size={14} /> {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tab === "orders" ? <ManagerOrders data={data} updateData={updateData} /> : <ManagerSettings data={data} updateData={updateData} setToast={setToast} />}
+    </div>
+  );
+}
+
+function ManagerOrders({ data, updateData }) {
+  const { orders, config } = data;
+  const nextStatus = (o) => {
+    const hasProducts = o.products.length > 0 && o.services.length === 0;
+    const flow = ["En attente", "Confirmé", hasProducts ? "Livré" : "Terminé"];
+    const i = flow.indexOf(o.status);
+    return i >= 0 && i < flow.length - 1 ? flow[i + 1] : null;
+  };
+  const advance = (o) => {
+    const n = nextStatus(o);
+    if (!n) return;
+    updateData({ orders: orders.map((x) => (x.id === o.id ? { ...x, status: n } : x)) });
+  };
+  const satisfaction = (o) => {
+    const txt = encodeURIComponent(`Bonjour ${o.customer}, merci pour votre visite chez ${config.name} ! 🌸 Comment s'est passée votre expérience ? Votre avis compte beaucoup pour nous (note de 1 à 5).`);
+    window.open(`https://wa.me/${config.whatsapp}?text=${txt}`, "_blank");
+  };
+  return (
+    <div className="px-4 pt-4 space-y-3">
+      {orders.length === 0 && <p className="text-center text-sm text-zinc-400 py-10">Aucune commande pour le moment.</p>}
+      {orders.map((o) => {
+        const n = nextStatus(o);
+        const done = o.status === "Terminé" || o.status === "Livré";
+        return (
+          <div key={o.id} className="bg-white rounded-2xl border border-zinc-100 shadow-sm p-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="font-semibold text-zinc-900 text-sm">{o.customer}</p>
+                <p className="text-[11px] text-zinc-400">{o.id} · {o.date}</p>
+              </div>
+              <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${statusStyle[o.status]}`}>{o.status}</span>
+            </div>
+            <div className="mt-3 space-y-1.5">
+              {o.services.map((s, i) => (
+                <div key={i} className="text-xs bg-zinc-50 rounded-xl px-3 py-2">
+                  <p className="font-semibold text-zinc-800">✂️ {s.name}</p>
+                  <p className="text-zinc-500 mt-0.5">{s.date} · {s.slot} · Prestataire : <span className="font-medium text-zinc-700">{s.providerName}</span></p>
+                </div>
+              ))}
+              {o.products.map((p, i) => (
+                <div key={i} className="text-xs bg-zinc-50 rounded-xl px-3 py-2 text-zinc-700">🛍️ {p.qty} × {p.name}</div>
+              ))}
+            </div>
+            <div className="mt-3 flex items-center justify-between text-xs">
+              <span className="text-zinc-500">{o.mode === "mobile" ? "Avance Mobile Money" : "Paiement sur place / livraison"}</span>
+              <span className="font-bold text-zinc-900">{fmt(o.total)}</span>
+            </div>
+            <div className="mt-3 flex gap-2">
+              {n && (
+                <button onClick={() => advance(o)} className="flex-1 bg-zinc-900 text-white text-xs font-semibold py-2.5 rounded-xl active:scale-[0.98]">
+                  Passer en « {n} »
+                </button>
+              )}
+              {done && (
+                <button onClick={() => satisfaction(o)} className="flex-1 bg-emerald-500 text-white text-xs font-semibold py-2.5 rounded-xl flex items-center justify-center gap-1.5 active:scale-[0.98]">
+                  <MessageCircle size={14} /> Relance Satisfaction WhatsApp
+                </button>
+              )}
             </div>
           </div>
-        )}
+        );
+      })}
+    </div>
+  );
+}
 
-        {/* Bottom sheet */}
-        <div className={`fixed inset-0 z-40 transition ${sheet ? "visible" : "invisible"}`}>
-          <div onClick={() => setSheet(false)} className={`absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${sheet ? "opacity-100" : "opacity-0"}`} />
-          <div className={`absolute bottom-0 inset-x-0 max-w-[430px] mx-auto bg-white rounded-t-[2rem] max-h-[92vh] overflow-y-auto transition-transform duration-300 ease-out ${sheet ? "translate-y-0" : "translate-y-full"}`}>
-            <div className="sticky top-0 bg-white pt-3 pb-2 px-5 z-10">
-              <div className="w-10 h-1.5 bg-zinc-200 rounded-full mx-auto" />
-              <div className="flex items-center justify-between mt-3">
-                <h2 className="text-xl font-extrabold">Finaliser ma commande</h2>
-                <button onClick={() => setSheet(false)} className="w-9 h-9 rounded-full bg-zinc-100 grid place-items-center"><X size={18} /></button>
-              </div>
-            </div>
-            <div className="px-5 pb-6 space-y-5">
-              <div className="bg-zinc-50 rounded-2xl p-3 space-y-1.5">
-                {lines.map((p) => (
-                  <div key={p.id} className="flex justify-between text-sm"><span className="text-zinc-700">{p.name} ×{cart[p.id]}</span><b>{fmt(p.price * cart[p.id])}</b></div>
-                ))}
-                <div className="flex justify-between pt-2 border-t border-zinc-200 font-extrabold"><span>Total</span><span>{fmt(total)}</span></div>
-              </div>
+const inputCls = "w-full border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm bg-white outline-none focus:border-zinc-900";
+const Field = ({ label, children }) => (
+  <div>
+    <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wide mb-1">{label}</label>
+    {children}
+  </div>
+);
+const Card = ({ title, icon: Icon, children }) => (
+  <div className="bg-white rounded-2xl border border-zinc-100 shadow-sm p-4">
+    <h3 className="font-bold text-zinc-900 text-sm flex items-center gap-2 mb-3"><Icon size={16} className="text-emerald-600" /> {title}</h3>
+    <div className="space-y-3">{children}</div>
+  </div>
+);
 
-              <div>
-                <p className="font-bold mb-2 flex items-center gap-2"><CalendarDays size={16} className="text-emerald-600" /> Date & heure</p>
-                <div className="flex gap-2 mb-2">
-                  {dayLabels.map((l, i) => (
-                    <button key={l} onClick={() => setDay(i)} className={`flex-1 py-2.5 rounded-full text-sm font-semibold capitalize ${day === i ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"}`}>{l}</button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {SLOTS.map((s) => (
-                    <button key={s} onClick={() => setSlot(s)} className={`py-2.5 rounded-full text-sm font-bold border transition ${slot === s ? "bg-emerald-500 border-emerald-500 text-white shadow-md shadow-emerald-500/30" : "border-zinc-200 text-zinc-700"}`}>{s}</button>
-                  ))}
-                </div>
-              </div>
+function ManagerSettings({ data, updateData, setToast }) {
+  const { config, providers, services, products } = data;
+  const setConfig = (patch) => updateData({ config: { ...config, ...patch } });
+  const setHour = (day, patch) => setConfig({ hours: { ...config.hours, [day]: { ...config.hours[day], ...patch } } });
 
-              <div>
-                <p className="font-bold mb-2 flex items-center gap-2"><Wallet size={16} className="text-emerald-600" /> Paiement</p>
-                <div className="space-y-2.5">
-                  <div onClick={() => setPay("momo")} className={`cursor-pointer rounded-2xl p-4 border-2 transition ${pay === "momo" ? "border-emerald-500 bg-emerald-50/60" : "border-zinc-200"}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white grid place-items-center shrink-0"><Smartphone size={18} /></div>
-                      <div className="flex-1">
-                        <p className="font-bold text-sm">Avance Mobile Money Airtel/Moov</p>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full mt-1"><Sparkles size={10} />Confirmation prioritaire</span>
-                      </div>
-                      <span className={`w-6 h-6 rounded-full grid place-items-center ${pay === "momo" ? "bg-emerald-500 text-white" : "border-2 border-zinc-300"}`}>{pay === "momo" && <Check size={14} strokeWidth={3} />}</span>
-                    </div>
-                    {pay === "momo" && (
-                      <button onClick={(e) => { e.stopPropagation(); copyNumber(); }} className="mt-3 w-full flex items-center justify-between bg-white border border-emerald-200 rounded-xl px-4 py-3">
-                        <span className="font-extrabold tracking-wider">{PAY_NUMBER}</span>
-                        <span className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600">{copied ? <><Check size={15} />Copié</> : <><Copy size={15} />Copier</>}</span>
-                      </button>
-                    )}
-                  </div>
-                  <div onClick={() => setPay("cash")} className={`cursor-pointer rounded-2xl p-4 border-2 flex items-center gap-3 transition ${pay === "cash" ? "border-emerald-500 bg-emerald-50/60" : "border-zinc-200"}`}>
-                    <div className="w-10 h-10 rounded-xl bg-zinc-100 grid place-items-center shrink-0"><Store size={18} /></div>
-                    <p className="flex-1 font-bold text-sm">Paiement sur place / livraison</p>
-                    <span className={`w-6 h-6 rounded-full grid place-items-center ${pay === "cash" ? "bg-emerald-500 text-white" : "border-2 border-zinc-300"}`}>{pay === "cash" && <Check size={14} strokeWidth={3} />}</span>
-                  </div>
-                </div>
-              </div>
+  const [newProvider, setNewProvider] = useState("");
+  const [ns, setNs] = useState({ name: "", duration: 60, price: "", photo: "", providerIds: [] });
+  const [np, setNp] = useState({ name: "", stock: "", price: "", photo: "", description: "" });
 
-              <button onClick={order} className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-extrabold py-4 rounded-2xl shadow-xl shadow-emerald-500/30 active:scale-[.98] transition">
-                <MessageCircle size={20} /> Commander sur WhatsApp
+  const addProvider = () => {
+    if (!newProvider.trim()) return;
+    updateData({ providers: [...providers, { id: "p" + uid(), name: newProvider.trim() }] });
+    setNewProvider("");
+  };
+  const removeProvider = (id) =>
+    updateData({
+      providers: providers.filter((p) => p.id !== id),
+      services: services.map((s) => ({ ...s, providerIds: s.providerIds.filter((x) => x !== id) }))
+    });
+
+  const addService = () => {
+    if (!ns.name.trim() || !ns.price) { setToast("Nom et prix requis"); return; }
+    updateData({
+      services: [...services, {
+        id: "s" + uid(), name: ns.name.trim(), duration: Number(ns.duration) || 30, price: Number(ns.price),
+        photo: ns.photo || "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500&q=80",
+        providerIds: ns.providerIds
+      }]
+    });
+    setNs({ name: "", duration: 60, price: "", photo: "", providerIds: [] });
+    setToast("Prestation ajoutée");
+  };
+  const updateService = (id, patch) => updateData({ services: services.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+  const toggleSvcProvider = (s, pid) =>
+    updateService(s.id, { providerIds: s.providerIds.includes(pid) ? s.providerIds.filter((x) => x !== pid) : [...s.providerIds, pid] });
+
+  const addProduct = () => {
+    if (!np.name.trim() || np.stock === "" || !np.price || !np.photo.trim()) { setToast("Nom, stock, prix et photo requis"); return; }
+    updateData({
+      products: [...products, { id: "pr" + uid(), name: np.name.trim(), stock: Number(np.stock), price: Number(np.price), photo: np.photo.trim(), description: np.description.trim() }]
+    });
+    setNp({ name: "", stock: "", price: "", photo: "", description: "" });
+    setToast("Produit ajouté");
+  };
+  const updateProduct = (id, patch) => updateData({ products: products.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+
+  return (
+    <div className="px-4 pt-4 space-y-4">
+      <Card title="Type d'activité" icon={Store}>
+        <div className="grid grid-cols-1 gap-2">
+          {[["services", "Services uniquement"], ["shop", "Boutique uniquement"], ["both", "Services + Boutique"]].map(([k, l]) => (
+            <button key={k} onClick={() => setConfig({ activity: k })} className={`text-left px-4 py-3 rounded-xl border-2 text-sm font-medium flex items-center justify-between ${config.activity === k ? "border-emerald-500 bg-emerald-50/60 text-zinc-900" : "border-zinc-200 text-zinc-600"}`}>
+              {l} {config.activity === k && <Check size={16} className="text-emerald-600" />}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Informations" icon={MapPin}>
+        <Field label="Nom de la structure"><input className={inputCls} value={config.name} onChange={(e) => setConfig({ name: e.target.value })} /></Field>
+        <Field label="Quartier"><input className={inputCls} value={config.quartier} onChange={(e) => setConfig({ quartier: e.target.value })} /></Field>
+        <Field label="Adresse exacte"><input className={inputCls} value={config.address} onChange={(e) => setConfig({ address: e.target.value })} /></Field>
+        <Field label="Lien GPS"><input className={inputCls} value={config.gps} onChange={(e) => setConfig({ gps: e.target.value })} /></Field>
+        <Field label="Contact WhatsApp (ex: 24174000000)"><input className={inputCls} value={config.whatsapp} onChange={(e) => setConfig({ whatsapp: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Numéro Mobile Money"><input className={inputCls} value={config.momo} onChange={(e) => setConfig({ momo: e.target.value })} /></Field>
+        <Field label="Photo de couverture (URL)"><input className={inputCls} value={config.cover} onChange={(e) => setConfig({ cover: e.target.value })} /></Field>
+      </Card>
+
+      <Card title="Horaires d'ouverture" icon={Clock}>
+        {DAYS.slice(1).concat(DAYS[0]).map((d) => {
+          const h = config.hours[d];
+          return (
+            <div key={d} className="flex items-center gap-2">
+              <span className="w-20 text-xs font-semibold capitalize text-zinc-700">{d}</span>
+              <input type="time" disabled={h.closed} value={h.open} onChange={(e) => setHour(d, { open: e.target.value })} className={inputCls + " !py-2 disabled:opacity-40"} />
+              <input type="time" disabled={h.closed} value={h.close} onChange={(e) => setHour(d, { close: e.target.value })} className={inputCls + " !py-2 disabled:opacity-40"} />
+              <button onClick={() => setHour(d, { closed: !h.closed })} className={`text-[10px] font-bold px-2 py-2 rounded-lg shrink-0 ${h.closed ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-500"}`}>
+                {h.closed ? "Fermé" : "Ouvert"}
               </button>
             </div>
+          );
+        })}
+      </Card>
+
+      <Card title="Équipe de prestataires" icon={Users}>
+        <div className="space-y-2">
+          {providers.map((p) => (
+            <div key={p.id} className="flex items-center gap-3 bg-zinc-50 rounded-xl px-3 py-2.5">
+              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 font-bold text-sm flex items-center justify-center">{p.name[0]}</div>
+              <span className="flex-1 text-sm font-medium">{p.name}</span>
+              <button onClick={() => removeProvider(p.id)} className="text-zinc-400 p-1"><Trash2 size={16} /></button>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <input className={inputCls} placeholder="Nom du prestataire" value={newProvider} onChange={(e) => setNewProvider(e.target.value)} />
+          <button onClick={addProvider} className="bg-zinc-900 text-white px-4 rounded-xl"><Plus size={18} /></button>
+        </div>
+      </Card>
+
+      <Card title="Prestations" icon={Scissors}>
+        {services.map((s) => (
+          <div key={s.id} className="border border-zinc-200 rounded-xl p-3 space-y-2">
+            <div className="flex gap-2">
+              <input className={inputCls} value={s.name} onChange={(e) => updateService(s.id, { name: e.target.value })} />
+              <button onClick={() => updateData({ services: services.filter((x) => x.id !== s.id) })} className="text-zinc-400 px-1"><Trash2 size={16} /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="number" className={inputCls} value={s.duration} onChange={(e) => updateService(s.id, { duration: Number(e.target.value) })} placeholder="Durée (min)" />
+              <input type="number" className={inputCls} value={s.price} onChange={(e) => updateService(s.id, { price: Number(e.target.value) })} placeholder="Prix FCFA" />
+            </div>
+            <input className={inputCls} value={s.photo} onChange={(e) => updateService(s.id, { photo: e.target.value })} placeholder="Photo URL" />
+            <div className="flex flex-wrap gap-1.5">
+              {providers.map((p) => (
+                <button key={p.id} onClick={() => toggleSvcProvider(s, p.id)} className={`text-xs px-3 py-1.5 rounded-full font-medium border ${s.providerIds.includes(p.id) ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-zinc-500 border-zinc-200"}`}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="border-2 border-dashed border-zinc-200 rounded-xl p-3 space-y-2">
+          <p className="text-xs font-semibold text-zinc-500">Nouvelle prestation</p>
+          <input className={inputCls} placeholder="Nom" value={ns.name} onChange={(e) => setNs({ ...ns, name: e.target.value })} />
+          <div className="grid grid-cols-2 gap-2">
+            <input type="number" className={inputCls} placeholder="Durée (min)" value={ns.duration} onChange={(e) => setNs({ ...ns, duration: e.target.value })} />
+            <input type="number" className={inputCls} placeholder="Prix FCFA" value={ns.price} onChange={(e) => setNs({ ...ns, price: e.target.value })} />
+          </div>
+          <input className={inputCls} placeholder="Photo URL" value={ns.photo} onChange={(e) => setNs({ ...ns, photo: e.target.value })} />
+          <div className="flex flex-wrap gap-1.5">
+            {providers.map((p) => (
+              <button key={p.id} onClick={() => setNs({ ...ns, providerIds: ns.providerIds.includes(p.id) ? ns.providerIds.filter((x) => x !== p.id) : [...ns.providerIds, p.id] })}
+                className={`text-xs px-3 py-1.5 rounded-full font-medium border ${ns.providerIds.includes(p.id) ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-zinc-500 border-zinc-200"}`}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <button onClick={addService} className="w-full bg-zinc-900 text-white text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-1.5"><Plus size={15} /> Ajouter la prestation</button>
+        </div>
+      </Card>
+
+      <Card title="Produits Boutique" icon={Package}>
+        {products.map((p) => (
+          <div key={p.id} className="border border-zinc-200 rounded-xl p-3 space-y-2">
+            <div className="flex gap-2">
+              <input className={inputCls} value={p.name} onChange={(e) => updateProduct(p.id, { name: e.target.value })} />
+              <button onClick={() => updateData({ products: products.filter((x) => x.id !== p.id) })} className="text-zinc-400 px-1"><Trash2 size={16} /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="number" className={inputCls} value={p.stock} onChange={(e) => updateProduct(p.id, { stock: Number(e.target.value) })} placeholder="Stock" />
+              <input type="number" className={inputCls} value={p.price} onChange={(e) => updateProduct(p.id, { price: Number(e.target.value) })} placeholder="Prix FCFA" />
+            </div>
+            <input className={inputCls} value={p.photo} onChange={(e) => updateProduct(p.id, { photo: e.target.value })} placeholder="Photo URL" />
+            <input className={inputCls} value={p.description || ""} onChange={(e) => updateProduct(p.id, { description: e.target.value })} placeholder="Description (facultatif)" />
+          </div>
+        ))}
+        <div className="border-2 border-dashed border-zinc-200 rounded-xl p-3 space-y-2">
+          <p className="text-xs font-semibold text-zinc-500">Nouveau produit</p>
+          <input className={inputCls} placeholder="Nom *" value={np.name} onChange={(e) => setNp({ ...np, name: e.target.value })} />
+          <div className="grid grid-cols-2 gap-2">
+            <input type="number" className={inputCls} placeholder="Quantité en stock *" value={np.stock} onChange={(e) => setNp({ ...np, stock: e.target.value })} />
+            <input type="number" className={inputCls} placeholder="Prix FCFA *" value={np.price} onChange={(e) => setNp({ ...np, price: e.target.value })} />
+          </div>
+          <input className={inputCls} placeholder="Photo URL *" value={np.photo} onChange={(e) => setNp({ ...np, photo: e.target.value })} />
+          <input className={inputCls} placeholder="Description (facultatif)" value={np.description} onChange={(e) => setNp({ ...np, description: e.target.value })} />
+          <button onClick={addProduct} className="w-full bg-zinc-900 text-white text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-1.5"><Plus size={15} /> Ajouter le produit</button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ---------------------------------- OWNER ---------------------------------- */
+
+function OwnerSpace({ data, onBack, onManager }) {
+  const [period, setPeriod] = useState("month");
+  const periods = [["today", "Aujourd'hui"], ["week", "Cette semaine"], ["month", "Ce mois"], ["year", "Cette année"]];
+
+  const orders = data.orders.filter((o) => inPeriod(o.date, period) && o.status !== "En attente");
+  const revenue = orders.reduce((a, o) => a + o.total, 0);
+  const deposits = data.orders.filter((o) => inPeriod(o.date, period)).reduce((a, o) => a + (o.paid || 0), 0);
+  const clients = new Set(orders.map((o) => o.customer.toLowerCase())).size;
+
+  const byProvider = {};
+  orders.forEach((o) =>
+    o.services.forEach((s) => {
+      byProvider[s.providerName] = (byProvider[s.providerName] || 0) + s.price;
+    })
+  );
+  const ranking = Object.entries(byProvider).sort((a, b) => b[1] - a[1]);
+  const maxRev = ranking.length ? ranking[0][1] : 1;
+
+  return (
+    <div className="min-h-screen bg-zinc-50 pb-10">
+      <div className="bg-zinc-900 text-white px-5 pt-5 pb-8 rounded-b-3xl">
+        <div className="flex items-center justify-between mb-5">
+          <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-zinc-300"><ArrowLeft size={16} /> Vue Client</button>
+          <span className="text-xs font-semibold bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full flex items-center gap-1"><Crown size={12} /> Propriétaire</span>
+        </div>
+        <h1 className="text-2xl font-bold">Bilan financier</h1>
+        <p className="text-sm text-zinc-400 mt-0.5">{data.config.name}</p>
+      </div>
+
+      <div className="px-4 -mt-4">
+        <div className="bg-white rounded-2xl shadow-lg p-1.5 grid grid-cols-4 gap-1">
+          {periods.map(([k, l]) => (
+            <button key={k} onClick={() => setPeriod(k)} className={`py-2 rounded-xl text-[11px] font-semibold leading-tight transition ${period === k ? "bg-zinc-900 text-white" : "text-zinc-500"}`}>{l}</button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 mt-4">
+          <div className="col-span-2 bg-gradient-to-br from-emerald-500 to-emerald-600 text-white rounded-2xl p-5 shadow-lg shadow-emerald-500/20">
+            <p className="text-xs text-emerald-100 flex items-center gap-1.5"><TrendingUp size={14} /> Chiffre d'affaires total</p>
+            <p className="text-3xl font-bold mt-1">{fmt(revenue)}</p>
+          </div>
+          <div className="bg-white rounded-2xl p-4 border border-zinc-100 shadow-sm">
+            <p className="text-[11px] text-zinc-500 flex items-center gap-1.5"><Wallet size={13} /> Acomptes reçus</p>
+            <p className="text-lg font-bold text-zinc-900 mt-1">{fmt(deposits)}</p>
+          </div>
+          <div className="bg-white rounded-2xl p-4 border border-zinc-100 shadow-sm">
+            <p className="text-[11px] text-zinc-500 flex items-center gap-1.5"><UserCheck size={13} /> Clients servis</p>
+            <p className="text-lg font-bold text-zinc-900 mt-1">{clients}</p>
           </div>
         </div>
 
-        {toast && (
-          <div className="fixed top-20 inset-x-0 z-50 flex justify-center pointer-events-none">
-            <div className="bg-zinc-900 text-white text-sm font-semibold px-5 py-3 rounded-full shadow-2xl flex items-center gap-2"><Check size={16} className="text-emerald-400" />{toast}</div>
+        <div className="bg-white rounded-2xl border border-zinc-100 shadow-sm p-4 mt-4">
+          <h3 className="font-bold text-sm text-zinc-900 mb-3 flex items-center gap-2"><Crown size={15} className="text-amber-500" /> Revenus par prestataire</h3>
+          {ranking.length === 0 && <p className="text-sm text-zinc-400 py-3">Aucune donnée sur cette période.</p>}
+          <div className="space-y-3">
+            {ranking.map(([name, amount], i) => (
+              <div key={name}>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="font-medium text-zinc-800 flex items-center gap-2">
+                    <span className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${i === 0 ? "bg-amber-400 text-amber-950" : "bg-zinc-100 text-zinc-500"}`}>{i + 1}</span>
+                    {name}
+                  </span>
+                  <span className="font-bold text-zinc-900">{fmt(amount)}</span>
+                </div>
+                <div className="h-2 bg-zinc-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(amount / maxRev) * 100}%` }} />
+                </div>
+              </div>
+            ))}
           </div>
-        )}
+        </div>
+
+        <button onClick={onManager} className="mt-5 w-full bg-zinc-900 text-white py-4 rounded-2xl font-semibold flex items-center justify-center gap-2 active:scale-[0.99]">
+          <Settings size={17} /> Accéder à la gestion (Mode Gérant) <ChevronRight size={16} />
+        </button>
       </div>
     </div>
   );
