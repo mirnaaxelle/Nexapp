@@ -321,7 +321,7 @@ function Client({ data, upd, openPin }) {
           <p className="font-bold text-[#A8611B] text-sm mt-1">{fmt(item.price)}</p>
           <div className="mt-2.5">
             {isS ? (
-              <button onClick={() => toggleS(item.id)} className={`${active ? GREEN : BTN} w-full py-2 text-xs rounded-xl`}>{active ? "Choisi" : "Ajouter"}</button>
+              <button onClick={() => toggleS(item.id)} className={`${active ? GREEN : BTN} w-full py-2 text-xs rounded-xl flex items-center justify-center gap-1.5`}>{active ? <Check size={13} /> : <Calendar size={13} />}{active ? "Choisi" : "Réserver"}</button>
             ) : cart[item.id] ? (
               <div className="flex items-center justify-between">
                 <button onClick={() => addP(item, -1)} className={`${SAND} w-9 h-9 rounded-xl font-bold`}>−</button>
