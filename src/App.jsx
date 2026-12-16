@@ -11,7 +11,7 @@ const SUPABASE_KEY = "sb_publishable_sJqB-_5ASbDZOUULUrA6IA_ThzHwbXU";
 const SB_HEADERS = { apikey: SUPABASE_KEY, "Content-Type": "application/json" };
 
 /* ---------- Landing Page commerciale ---------- */
-const SUPPORT_WA = "24106000000"; // À remplacer par votre numéro WhatsApp support
+const SUPPORT_WA = "241060439013"; // À remplacer par votre numéro WhatsApp support
 const slugify = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "boutique";
 
 // Création réelle de la boutique dans la table nexapp_stores (colonnes : slug, data)
