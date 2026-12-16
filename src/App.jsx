@@ -2,8 +2,199 @@ import React, { useState, useEffect } from "react";
 import {
   Clock, MapPin, MessageCircle, Navigation, ShoppingBag, Scissors, ClipboardList, Settings,
   X, Check, Plus, Trash2, Star, Printer, Lock, Delete, Store, Users, TrendingUp, Copy,
-  ArrowLeft, Wallet, Crown, Ban, Phone, ShieldCheck, Calendar,
+  ArrowLeft, Wallet, Crown, Ban, Phone, ShieldCheck, Calendar, ChevronDown, Smartphone,
 } from "lucide-react";
+
+/* ---------- Connexion Supabase ---------- */
+const SUPABASE_URL = "https://supabase.co";
+const SUPABASE_KEY = "sb_publishable_sJqB-_5ASbDZOUULUrA6IA_ThzHwbXU";
+const SB_HEADERS = { apikey: SUPABASE_KEY, "Content-Type": "application/json" };
+
+/* ---------- Landing Page commerciale ---------- */
+const SUPPORT_WA = "24106000000"; // À remplacer par votre numéro WhatsApp support
+const slugify = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "boutique";
+
+// Création réelle de la boutique dans la table nexapp_stores (colonnes : slug, data)
+async function createStoreInSupabase({ name, quartier, whatsapp, plan, operator }) {
+  let slug = slugify(name);
+  const check = await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores?slug=eq.${encodeURIComponent(slug)}&select=slug`, { headers: SB_HEADERS });
+  if (!check.ok) throw new Error("Impossible de vérifier le nom de boutique.");
+  if ((await check.json()).length) slug += "-" + Math.random().toString(36).slice(2, 6);
+  const base = seed();
+  const months = { Mensuel: 1, Trimestriel: 3, Annuel: 12 }[plan];
+  const until = new Date(); until.setMonth(until.getMonth() + months);
+  const store = {
+    ...base,
+    operator,
+    config: { ...base.config, name, slogan: `Bienvenue chez ${name}`, quartier: `${quartier}, Libreville`, address: `${quartier}, Libreville`, gps: "", whatsapp, momo: "", cover: "" },
+    team: [], services: [], products: [], orders: [],
+    sub: { plan, until: iso(until) },
+    subHistory: [{ id: uid(), date: iso(), plan, amount: SUBS[plan], operator, ref: "INSCRIPTION" }],
+    shops: [{ id: uid(), name, owner: "", phone: whatsapp, quartier, plan, status: "actif", paid: SUBS[plan] }],
+  };
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores`, {
+    method: "POST", headers: { ...SB_HEADERS, Prefer: "return=minimal" }, body: JSON.stringify({ slug, data: store }),
+  });
+  if (!res.ok) throw new Error("La création de la boutique a échoué. Réessayez.");
+  return slug;
+}
+
+const FAQ = [
+  ["Mes clients doivent-ils télécharger une application ?", "Non. Vos clients ouvrent simplement votre lien dans leur navigateur, réservent ou commandent, puis la discussion se termine sur WhatsApp. Rien à installer."],
+  ["Comment j'encaisse les acomptes ?", "Vos clients envoient l'avance par Airtel Money ou Moov Money directement sur votre numéro marchand, affiché et copiable au moment de la commande."],
+  ["Puis-je modifier mes tarifs et mon catalogue ?", "Oui, à tout moment depuis l'espace Gérant (Paramètres & Catalogue) : prestations, prix, photos, stocks, horaires et plannings de l'équipe."],
+  ["Y a-t-il un support à Libreville ?", "Oui. Notre équipe vous répond sur WhatsApp pour la mise en route et vos questions au quotidien."],
+];
+const OFFERS = [
+  { k: "Mensuel", price: 15000, per: "/ mois", note: "Tout inclus, sans engagement", badge: null },
+  { k: "Trimestriel", price: 40000, per: "/ 3 mois", note: "Économisez 5 000 FCFA", badge: "Populaire" },
+  { k: "Annuel", price: 140000, per: "/ an", note: "2 mois offerts", badge: "Meilleure offre" },
+];
+const goDemo = () => { window.location.href = "/?shop=elegance"; };
+const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+function SignupModal({ offer, onClose }) {
+  const [f, setF] = useState({ name: "", quartier: "", whatsapp: "", operator: "Airtel Money" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [slug, setSlug] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const link = `nexapp.store/?shop=${slug}`;
+  const go = async () => {
+    if (!f.name.trim() || !f.quartier.trim() || digits(f.whatsapp).length < 8) return setErr("Renseignez le nom, le quartier et un numéro WhatsApp valide.");
+    setBusy(true); setErr("");
+    try { setSlug(await createStoreInSupabase({ ...f, name: f.name.trim(), quartier: f.quartier.trim(), whatsapp: digits(f.whatsapp), plan: offer.k })); }
+    catch (e) { setErr(e.message || "Une erreur est survenue."); }
+    setBusy(false);
+  };
+  const copy = () => { try { navigator.clipboard.writeText(`https://${link}`); } catch (e) {} setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  return (
+    <Modal title={slug ? "Votre boutique est prête 🎉" : `Formule ${offer.k}`} onClose={onClose}>
+      {slug ? (
+        <div className="space-y-4">
+          <div className="bg-[#F3EDE2] border border-[#E2D6C3] rounded-2xl p-3">
+            <p className={`text-xs font-semibold ${MUTED} mb-1`}>Votre lien client</p>
+            <p className="font-bold break-all">{link}</p>
+            <button onClick={copy} className={`${SAND} mt-2 px-3 py-1.5 rounded-xl text-xs flex items-center gap-1`}><Copy size={12} />{copied ? "Copié" : "Copier le lien"}</button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="bg-[#FAF7F2] border border-[#E6DDD0] rounded-2xl p-3 text-center"><p className={`text-xs ${MUTED}`}>PIN Gérant</p><p className="text-xl font-extrabold tracking-widest">1111</p></div>
+            <div className="bg-[#FAF7F2] border border-[#E6DDD0] rounded-2xl p-3 text-center"><p className={`text-xs ${MUTED}`}>PIN Propriétaire</p><p className="text-xl font-extrabold tracking-widest">9999</p></div>
+          </div>
+          <p className={`text-xs ${MUTED}`}>Ce sont des codes par défaut : notez-les et gardez-les confidentiels.</p>
+          <a href={`/?shop=${slug}`} className={`${GOLD} w-full py-3.5 flex items-center justify-center`}>Ouvrir ma boutique</a>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="bg-[#F3EDE2] border border-[#E2D6C3] rounded-2xl px-3 py-2 text-sm flex justify-between"><span className="font-semibold">{offer.k}</span><b>{fmt(offer.price)} {offer.per}</b></div>
+          <input className={INPUT} placeholder="Nom de votre commerce, ex : Salon Belle Étoile" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input className={INPUT} placeholder="Quartier (Libreville), ex : Nombakélé" value={f.quartier} onChange={(e) => setF({ ...f, quartier: e.target.value })} />
+          <input className={INPUT} placeholder="Numéro WhatsApp, ex : 24106778899" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} />
+          <div className="grid grid-cols-2 gap-2">
+            {["Airtel Money", "Moov Money"].map((o) => <button key={o} onClick={() => setF({ ...f, operator: o })} className={`${f.operator === o ? GREEN : SAND} py-3 rounded-xl text-sm`}>{o}</button>)}
+          </div>
+          {err && <p className="text-sm text-rose-600 font-semibold">{err}</p>}
+          <button disabled={busy} onClick={go} className={`${GOLD} w-full py-3.5`}>{busy ? "Création en cours…" : "Créer ma boutique"}</button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function LandingPage() {
+  const [offer, setOffer] = useState(null);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [faq, setFaq] = useState(0);
+  const adminLogin = (pin) => {
+    if (pin !== "0000") return false;
+    try { sessionStorage.setItem("nexapp_pin_view", "admin"); } catch (e) {}
+    goDemo(); return true;
+  };
+  const features = [
+    [Calendar, "Agenda d'équipe intelligent", "Gestion automatique des jours de repos, temps partiels et disponibilités de chaque prestataire."],
+    [ShoppingBag, "Boutique & Commandes WhatsApp", "Catalogue produits et services prêt à partager dans votre bio TikTok, Instagram ou statut WhatsApp."],
+    [TrendingUp, "Pilotage Gérant & Propriétaire", "Espace opérationnel pour l'équipe + bilans financiers imprimables en PDF et paiements Mobile Money."],
+  ];
+  return (
+    <div className="bg-[#FAF7F2] text-[#0F3D2E] min-h-screen">
+      <header className="sticky top-0 z-40 bg-[#FAF7F2]/90 backdrop-blur border-b border-[#E6DDD0]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <span className="text-xl font-extrabold flex items-center gap-2"><span className="w-8 h-8 rounded-xl bg-[#0F3D2E] text-white flex items-center justify-center text-sm">N</span>Nexapp</span>
+          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold">
+            {[["fonctionnalites", "Fonctionnalités"], ["tarifs", "Tarifs"], ["faq", "FAQ"]].map(([id, l]) => <button key={id} onClick={() => scrollTo(id)} className="hover:text-[#D98A3C] transition-all duration-200">{l}</button>)}
+          </nav>
+          <button onClick={goDemo} className={`${GOLD} px-4 py-2.5 text-sm`}>Tester la démo</button>
+        </div>
+      </header>
+
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-14 lg:pt-16 grid lg:grid-cols-2 gap-10 items-center">
+        <div>
+          <span className="inline-block bg-white border border-[#E6DDD0] rounded-full px-4 py-1.5 text-xs sm:text-sm font-semibold mb-5">La solution N°1 pour les commerces & instituts au Gabon 🇬🇦</span>
+          <h1 className="text-3xl sm:text-5xl font-extrabold leading-tight">Transformez votre WhatsApp en une boutique et un agenda automatique.</h1>
+          <p className={`mt-4 text-base sm:text-lg ${MUTED}`}>Vos clients réservent leurs créneaux selon les horaires réels de votre équipe, commandent vos produits et paient par Airtel/Moov Money — sans application à télécharger.</p>
+          <div className="flex flex-col sm:flex-row gap-3 mt-7">
+            <button onClick={goDemo} className={`${GOLD} px-6 py-3.5`}>Essayer la démo interactive</button>
+            <button onClick={() => scrollTo("tarifs")} className={`${GREEN} px-6 py-3.5 rounded-2xl`}>Créer ma boutique</button>
+          </div>
+        </div>
+        <div className={`${CARD} p-5 max-w-md w-full mx-auto lg:ml-auto`}>
+          <div className="flex items-center gap-3 mb-4"><span className="w-11 h-11 rounded-2xl bg-[#F3EDE2] flex items-center justify-center"><Smartphone size={20} /></span><div><p className="font-bold leading-tight">Institut Élégance</p><p className={`text-xs ${MUTED}`}>Quartier Louis, Libreville</p></div><Badge tone="green">Ouvert</Badge></div>
+          <p className="text-xs font-semibold mb-2">Choisissez un créneau</p>
+          <div className="grid grid-cols-4 gap-1.5 mb-4">{["09:00", "10:00", "11:00", "14:00"].map((t, i) => <span key={t} className={`${i === 1 ? "bg-[#0F3D2E] text-white" : "bg-[#F3EDE2] text-[#0F3D2E] border border-[#E2D6C3]"} text-xs font-semibold rounded-xl py-2 text-center`}>{t}</span>)}</div>
+          <div className="bg-[#F3EDE2] border border-[#E2D6C3] rounded-xl px-3 py-2 text-sm flex justify-between mb-3"><span className="font-semibold">Nadège</span><span className="text-xs">Disponible</span></div>
+          <div className="bg-[#0F3D2E] text-white rounded-xl px-3 py-2.5 flex justify-between items-center text-sm"><b>15 000 FCFA</b><span className="bg-[#D98A3C] rounded-lg px-3 py-1 text-xs font-semibold">Commander sur WhatsApp</span></div>
+        </div>
+      </section>
+
+      <section id="fonctionnalites" className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-center mb-8">Tout pour gérer votre commerce, au même endroit</h2>
+        <div className="grid md:grid-cols-3 gap-5">
+          {features.map(([I, t, d]) => (
+            <div key={t} className={`${CARD} p-6`}><span className="w-12 h-12 rounded-2xl bg-[#F3EDE2] flex items-center justify-center mb-4"><I size={22} /></span><h3 className="font-bold text-lg mb-2">{t}</h3><p className={`text-sm ${MUTED}`}>{d}</p></div>
+          ))}
+        </div>
+      </section>
+
+      <section id="tarifs" className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-center mb-2">Des tarifs simples, en FCFA</h2>
+        <p className={`text-center ${MUTED} mb-8`}>Choisissez votre formule et lancez votre boutique en quelques minutes.</p>
+        <div className="grid md:grid-cols-3 gap-5 items-stretch">
+          {OFFERS.map((o) => (
+            <div key={o.k} className={`${CARD} p-6 flex flex-col relative ${o.badge === "Populaire" ? "ring-2 ring-[#0F3D2E]" : ""}`}>
+              {o.badge && <span className={`absolute -top-3 left-6 text-xs font-bold px-3 py-1 rounded-full text-white ${o.badge === "Populaire" ? "bg-[#0F3D2E]" : "bg-[#D98A3C]"}`}>{o.badge}</span>}
+              <h3 className="font-bold text-lg">{o.k}</h3>
+              <p className="mt-2"><span className="text-3xl font-extrabold">{o.price.toLocaleString("fr-FR")}</span> <span className={`text-sm ${MUTED}`}>FCFA {o.per}</span></p>
+              <p className="text-sm font-semibold text-[#A8611B] mt-2 mb-5 flex items-center gap-1.5"><Check size={14} />{o.note}</p>
+              <button onClick={() => setOffer(o)} className={`${o.badge ? GOLD : GREEN} mt-auto py-3 rounded-2xl`}>Choisir cette formule</button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="faq" className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-center mb-8">Questions fréquentes</h2>
+        <div className="space-y-3">
+          {FAQ.map(([q, a], i) => (
+            <div key={q} className={`${CARD} overflow-hidden`}>
+              <button onClick={() => setFaq(faq === i ? -1 : i)} className="w-full flex items-center justify-between gap-3 text-left px-5 py-4 font-bold text-sm sm:text-base">{q}<ChevronDown size={18} className={`shrink-0 transition-all duration-200 ${faq === i ? "rotate-180" : ""}`} /></button>
+              {faq === i && <p className={`px-5 pb-4 text-sm ${MUTED}`}>{a}</p>}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <footer className="bg-[#0F3D2E] text-white mt-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
+          <a href={`https://wa.me/${SUPPORT_WA}`} target="_blank" rel="noreferrer" className={`${GOLD} px-5 py-2.5 flex items-center gap-2`}><MessageCircle size={16} />Support WhatsApp Nexapp</a>
+          <p className="text-white/80">Propulsé par <button onClick={() => setPinOpen(true)} className="font-bold text-white hover:underline">Nexapp</button> © 2026</p>
+        </div>
+      </footer>
+
+      {offer && <SignupModal offer={offer} onClose={() => setOffer(null)} />}
+      {pinOpen && <PinPad onSubmit={adminLogin} onClose={() => setPinOpen(false)} />}
+    </div>
+  );
+}
 
 /* ---------- Styles partagés (charte chaleureuse) ---------- */
 const T = "transition-all duration-200 active:scale-95";
@@ -202,14 +393,53 @@ function PinPad({ onSubmit, onClose }) {
 }
 
 /* ---------- Application ---------- */
-export default function App() {
-  const [data, setData] = useState(() => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch (e) {} return seed(); });
-  const [view, setView] = useState("client");
+function Shop({ slug }) {
+  const lsKey = slug === "elegance" ? KEY : `${KEY}_${slug}`;
+  const [data, setData] = useState(() => { try { const s = localStorage.getItem(lsKey); if (s) return JSON.parse(s); } catch (e) {} return seed(); });
+  const [status, setStatus] = useState(slug === "elegance" ? "ok" : "loading"); // loading | ok | missing
+  const [remote, setRemote] = useState(false);
+  // Chargement de la boutique depuis Supabase (nexapp_stores.data)
+  useEffect(() => {
+    let off = false;
+    fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores?slug=eq.${encodeURIComponent(slug)}&select=data`, { headers: SB_HEADERS })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rows) => {
+        if (off) return;
+        if (rows && rows[0]?.data?.config) { setData(rows[0].data); setRemote(true); setStatus("ok"); }
+        else if (rows && slug !== "elegance") setStatus("missing");
+        else setStatus("ok");
+      })
+      .catch(() => !off && setStatus("ok"));
+    return () => { off = true; };
+  }, [slug]);
+  // Sauvegarde automatique vers Supabase (après modification)
+  useEffect(() => {
+    if (!remote) return;
+    const t = setTimeout(() => {
+      fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores?slug=eq.${encodeURIComponent(slug)}`, { method: "PATCH", headers: { ...SB_HEADERS, Prefer: "return=minimal" }, body: JSON.stringify({ data }) }).catch(() => {});
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [data, remote, slug]);
+  const [view, setView] = useState(() => {
+    try { const v = sessionStorage.getItem("nexapp_pin_view"); if (v) { sessionStorage.removeItem("nexapp_pin_view"); return v; } } catch (e) {}
+    return "client";
+  });
   const [pinOpen, setPinOpen] = useState(false);
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }, [data]);
+  useEffect(() => { try { localStorage.setItem(lsKey, JSON.stringify(data)); } catch (e) {} }, [data]);
   const upd = (fn) => setData((d) => { const n = structuredClone(d); fn(n); return n; });
   const login = (pin) => { const v = PINS[pin]; if (!v) return false; setPinOpen(false); setView(v); window.scrollTo(0, 0); return true; };
   const shell = "min-h-screen bg-[#FAF7F2] text-[#0F3D2E] font-sans";
+  if (status === "loading") return <div className={`${shell} flex items-center justify-center text-sm font-semibold`}>Chargement de la boutique…</div>;
+  if (status === "missing")
+    return (
+      <div className={`${shell} flex items-center justify-center p-6`}>
+        <div className={`${CARD} p-8 max-w-md text-center`}>
+          <h1 className="text-xl font-bold mb-2">Boutique introuvable</h1>
+          <p className={`${MUTED} text-sm mb-5`}>Ce lien ne correspond à aucune boutique Nexapp.</p>
+          <a href="/" className={`${GOLD} inline-block px-6 py-3`}>Découvrir Nexapp</a>
+        </div>
+      </div>
+    );
   const props = { data, upd, setView };
   return (
     <div className={shell}>
@@ -841,4 +1071,10 @@ function Admin({ data, upd, setView }) {
       </section>
     </div>
   );
+}
+
+/* ---------- Routage : Landing (sans ?shop=) ou boutique (?shop=...) ---------- */
+export default function App() {
+  const shop = new URLSearchParams(window.location.search).get("shop");
+  return shop ? <Shop slug={shop} /> : <LandingPage />;
 }
