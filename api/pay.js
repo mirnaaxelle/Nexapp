@@ -3,7 +3,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Méthode non autorisée" });
   }
 
-  const { amount, phone, operator, reference, description } = req.body;
+  const { amount, phone, operator, reference, description } = req.body || {};
   const apiId = process.env.SHAP_API_ID;
   const apiSecret = process.env.SHAP_API_SECRET;
   const isLive = process.env.SHAP_ENV === "live";
@@ -17,22 +17,23 @@ export default async function handler(req, res) {
     : "https://billing-easy.net";
 
   try {
-    // 1. Récupération du jeton d'authentification SHAP
     const authRes = await fetch(`${baseUrl}/auth`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ api_id: apiId, api_secret: apiSecret }),
     });
-    const authData = await authRes.json();
+
+    const authText = await authRes.text();
+    let authData = {};
+    try { authData = JSON.parse(authText); } catch (e) {}
 
     if (!authRes.ok || !authData.access_token) {
       return res.status(401).json({
-        error: "Échec d'authentification SHAP",
-        details: authData,
+        error: "Échec d'authentification SHAP (vérifiez vos clés API)",
+        details: authData.message || authText || "Réponse vide",
       });
     }
 
-    // 2. Déclenchement du paiement Mobile Money (Payin USSD Push)
     const cleanPhone = String(phone || "").replace(/\s+/g, "").replace(/^\+241/, "");
     const paymentSystem =
       operator === "moov" || cleanPhone.startsWith("06")
@@ -54,7 +55,10 @@ export default async function handler(req, res) {
       }),
     });
 
-    const payData = await payRes.json();
+    const payText = await payRes.text();
+    let payData = {};
+    try { payData = JSON.parse(payText); } catch (e) { payData = { raw: payText }; }
+
     return res.status(payRes.status).json(payData);
   } catch (err) {
     return res.status(500).json({ error: "Erreur serveur paiement", message: err.message });
