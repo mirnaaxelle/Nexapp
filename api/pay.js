@@ -9,15 +9,14 @@ export default async function handler(req, res) {
   const isLive = process.env.SHAP_ENV === "live";
 
   if (!apiId || !apiSecret) {
-    return res.status(500).json({ error: "Clés API SHAP non configurées sur Vercel." });
+    return res.status(500).json({ error: "Clés API SHAP manquantes sur Vercel." });
   }
 
-  const baseUrl = isLive
-    ? "https://billing-easy.net"
-    : "https://billing-easy.net";
+  const host = isLive ? "billing-easy.net" : "staging.billing-easy.net";
+  const baseUrl = "https://" + host + "/shap/api/v1/merchant";
 
   try {
-    const authRes = await fetch(`${baseUrl}/auth`, {
+    const authRes = await fetch(baseUrl + "/auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ api_id: apiId, api_secret: apiSecret }),
@@ -29,8 +28,7 @@ export default async function handler(req, res) {
 
     if (!authRes.ok || !authData.access_token) {
       return res.status(401).json({
-        error: "Échec d'authentification SHAP (vérifiez vos clés API)",
-        details: authData.message || authText || "Réponse vide",
+        error: "Échec SHAP (" + authRes.status + ") : " + (authData.message || authText || "Vérifiez vos clés"),
       });
     }
 
@@ -40,17 +38,17 @@ export default async function handler(req, res) {
         ? "moovmoney4"
         : "airtelmoney";
 
-    const payRes = await fetch(`${baseUrl}/payin`, {
+    const payRes = await fetch(baseUrl + "/payin", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${authData.access_token}`,
+        Authorization: "Bearer " + authData.access_token,
       },
       body: JSON.stringify({
         payment_system_name: paymentSystem,
         amount: Number(amount),
         msisdn: cleanPhone,
-        external_reference: reference || `NEX-${Date.now()}`,
+        external_reference: reference || "NEX-" + Date.now(),
         description: description || "Paiement Nexapp Gabon",
       }),
     });
@@ -61,6 +59,6 @@ export default async function handler(req, res) {
 
     return res.status(payRes.status).json(payData);
   } catch (err) {
-    return res.status(500).json({ error: "Erreur serveur paiement", message: err.message });
+    return res.status(500).json({ error: "Erreur serveur : " + err.message });
   }
 }
