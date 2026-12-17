@@ -10,12 +10,56 @@ const SUPABASE_URL = "https://supabase.co";
 const SUPABASE_KEY = "sb_publishable_sJqB-_5ASbDZOUULUrA6IA_ThzHwbXU";
 const SB_HEADERS = { apikey: SUPABASE_KEY, "Content-Type": "application/json" };
 
+/* ---------- Paiement Mobile Money via /api/pay (Vercel) ---------- */
+const OP_CODE = { "Airtel Money": "airtel", "Moov Money": "moov" }; // valeur envoyée dans « operator »
+const PAY_WAIT = "Envoi de la demande sur votre téléphone... Validez votre code PIN Mobile Money";
+const normPhone = (p) => { let d = (p || "").replace(/\D/g, ""); if (d.startsWith("00241")) d = d.slice(5); else if (d.startsWith("241") && d.length > 9) d = d.slice(3); return d; };
+function checkPhone(phone, operator) {
+  const d = normPhone(phone);
+  const air = /^0(74|77)\d{6}$/.test(d), moov = /^0(60|62|66)\d{6}$/.test(d);
+  if (!air && !moov) return { error: "Numéro invalide. Airtel : 074 ou 077… • Moov : 060, 062 ou 066…" };
+  if (operator === "Airtel Money" && !air) return { error: "Ce numéro n'est pas un numéro Airtel Money (074 / 077)." };
+  if (operator === "Moov Money" && !moov) return { error: "Ce numéro n'est pas un numéro Moov Money (060 / 062 / 066)." };
+  return { phone: d };
+}
+function usePay() {
+  const [st, setSt] = useState({ s: "idle", msg: "" });
+  const reset = () => setSt({ s: "idle", msg: "" });
+  const run = async ({ amount, phone, operator, description, prefix = "NX" }) => {
+    const c = checkPhone(phone, operator);
+    if (c.error) { setSt({ s: "error", msg: c.error }); return { ok: false }; }
+    const reference = `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    setSt({ s: "loading", msg: PAY_WAIT });
+    try {
+      const res = await fetch("/api/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: Math.round(amount), phone: c.phone, operator: OP_CODE[operator], reference, description }) });
+      let j = {}; try { j = await res.json(); } catch (e) {}
+      const txt = (v) => (typeof v === "string" ? v : v ? JSON.stringify(v) : "");
+      const ok = res.ok && j.success !== false && !j.error && !["failed", "error", "rejected"].includes(String(j.status || "").toLowerCase());
+      if (ok) { setSt({ s: "success", msg: txt(j.message) || "Paiement confirmé ✅" }); return { ok: true, reference: txt(j.reference) || txt(j.transaction_id) || reference }; }
+      setSt({ s: "error", msg: txt(j.message) || txt(j.error) || "Le paiement a échoué. Vérifiez votre solde et réessayez." });
+    } catch (e) { setSt({ s: "error", msg: "Impossible de joindre le service de paiement. Réessayez dans un instant." }); }
+    return { ok: false };
+  };
+  return [st, run, reset];
+}
+function PayStatus({ st }) {
+  if (st.s === "idle") return null;
+  const tone = { loading: "bg-[#F3EDE2] border-[#E2D6C3] text-[#0F3D2E]", success: "bg-[#0F3D2E] border-[#0F3D2E] text-white", error: "bg-rose-50 border-rose-100 text-rose-600" }[st.s];
+  return (
+    <div className={`${tone} border rounded-2xl px-3 py-2.5 text-sm font-semibold flex items-start gap-2`}>
+      {st.s === "loading" && <span className="mt-0.5 w-4 h-4 shrink-0 rounded-full border-2 border-[#0F3D2E] border-t-transparent animate-spin" />}
+      {st.s === "success" && <Check size={16} className="mt-0.5 shrink-0" />}
+      <span>{st.msg}</span>
+    </div>
+  );
+}
+
 /* ---------- Landing Page commerciale ---------- */
-const SUPPORT_WA = "241060439013"; // À remplacer par votre numéro WhatsApp support
+const SUPPORT_WA = "24106000000"; // À remplacer par votre numéro WhatsApp support
 const slugify = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "boutique";
 
 // Création réelle de la boutique dans la table nexapp_stores (colonnes : slug, data)
-async function createStoreInSupabase({ name, quartier, whatsapp, plan, operator }) {
+async function createStoreInSupabase({ name, quartier, whatsapp, plan, operator, ref }) {
   let slug = slugify(name);
   const check = await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores?slug=eq.${encodeURIComponent(slug)}&select=slug`, { headers: SB_HEADERS });
   if (!check.ok) throw new Error("Impossible de vérifier le nom de boutique.");
@@ -29,7 +73,7 @@ async function createStoreInSupabase({ name, quartier, whatsapp, plan, operator 
     config: { ...base.config, name, slogan: `Bienvenue chez ${name}`, quartier: `${quartier}, Libreville`, address: `${quartier}, Libreville`, gps: "", whatsapp, momo: "", cover: "" },
     team: [], services: [], products: [], orders: [],
     sub: { plan, until: iso(until) },
-    subHistory: [{ id: uid(), date: iso(), plan, amount: SUBS[plan], operator, ref: "INSCRIPTION" }],
+    subHistory: [{ id: uid(), date: iso(), plan, amount: SUBS[plan], operator, ref: ref || "INSCRIPTION" }],
     shops: [{ id: uid(), name, owner: "", phone: whatsapp, quartier, plan, status: "actif", paid: SUBS[plan] }],
   };
   const res = await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores`, {
@@ -54,7 +98,8 @@ const goDemo = () => { window.location.href = "/?shop=elegance"; };
 const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 function SignupModal({ offer, onClose }) {
-  const [f, setF] = useState({ name: "", quartier: "", whatsapp: "", operator: "Airtel Money" });
+  const [f, setF] = useState({ name: "", quartier: "", whatsapp: "", operator: "Airtel Money", momo: "" });
+  const [payS, payRun] = usePay();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [slug, setSlug] = useState(null);
@@ -62,9 +107,12 @@ function SignupModal({ offer, onClose }) {
   const link = `nexapp.store/?shop=${slug}`;
   const go = async () => {
     if (!f.name.trim() || !f.quartier.trim() || digits(f.whatsapp).length < 8) return setErr("Renseignez le nom, le quartier et un numéro WhatsApp valide.");
-    setBusy(true); setErr("");
-    try { setSlug(await createStoreInSupabase({ ...f, name: f.name.trim(), quartier: f.quartier.trim(), whatsapp: digits(f.whatsapp), plan: offer.k })); }
-    catch (e) { setErr(e.message || "Une erreur est survenue."); }
+    setErr("");
+    const r = await payRun({ amount: offer.price, phone: f.momo, operator: f.operator, description: `Abonnement Nexapp ${offer.k} - ${f.name.trim()}`, prefix: "SUB" });
+    if (!r.ok) return;
+    setBusy(true);
+    try { setSlug(await createStoreInSupabase({ ...f, name: f.name.trim(), quartier: f.quartier.trim(), whatsapp: digits(f.whatsapp), plan: offer.k, ref: r.reference })); }
+    catch (e) { setErr(`${e.message || "Une erreur est survenue."} Votre paiement a bien été reçu : contactez le support avec la référence ${r.reference}.`); }
     setBusy(false);
   };
   const copy = () => { try { navigator.clipboard.writeText(`https://${link}`); } catch (e) {} setCopied(true); setTimeout(() => setCopied(false), 1500); };
@@ -93,8 +141,10 @@ function SignupModal({ offer, onClose }) {
           <div className="grid grid-cols-2 gap-2">
             {["Airtel Money", "Moov Money"].map((o) => <button key={o} onClick={() => setF({ ...f, operator: o })} className={`${f.operator === o ? GREEN : SAND} py-3 rounded-xl text-sm`}>{o}</button>)}
           </div>
+          <input className={INPUT} placeholder="Numéro Mobile Money à débiter, ex : 074 12 34 56" value={f.momo} onChange={(e) => setF({ ...f, momo: e.target.value })} />
+          <PayStatus st={payS} />
           {err && <p className="text-sm text-rose-600 font-semibold">{err}</p>}
-          <button disabled={busy} onClick={go} className={`${GOLD} w-full py-3.5`}>{busy ? "Création en cours…" : "Créer ma boutique"}</button>
+          <button disabled={busy || payS.s === "loading"} onClick={go} className={`${GOLD} w-full py-3.5 disabled:opacity-60`}>{busy ? "Création de la boutique…" : payS.s === "loading" ? "En attente de validation…" : `Payer ${fmt(offer.price)} et créer ma boutique`}</button>
         </div>
       )}
     </Modal>
@@ -467,6 +517,9 @@ function Client({ data, upd, openPin }) {
   const [form, setForm] = useState({ name: "", phone: "", pay: "place" });
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
+  const [payS, payRun, payReset] = usePay();
+  const [advRef, setAdvRef] = useState(null); // { ref, amount } une fois l'acompte payé en ligne
+  const [mm, setMm] = useState({ op: "Airtel Money", phone: "" });
 
   const open = isOpenNow(c);
   const chosen = services.filter((s) => s.id in sel);
@@ -499,12 +552,12 @@ function Client({ data, upd, openPin }) {
       }
     }
     prods.forEach((p) => items.push({ type: "product", id: p.id, name: p.name, price: p.price, qty: cart[p.id] }));
-    const order = { id: uid(), created: iso(), date: chosen.length ? date : iso(), slot: chosen.length ? slot : "", items, total, advance: form.pay === "momo" ? advance : 0, payment: form.pay, status: "En attente", client: { name: form.name.trim(), phone: digits(form.phone) }, review: null };
+    const order = { id: uid(), created: iso(), date: chosen.length ? date : iso(), slot: chosen.length ? slot : "", items, total, advance: form.pay === "momo" ? (advRef ? advRef.amount : advance) : 0, payment: form.pay, status: "En attente", client: { name: form.name.trim(), phone: digits(form.phone) }, review: null, payRef: form.pay === "momo" && advRef ? advRef.ref : null };
     upd((d) => { d.orders.unshift(order); items.filter((i) => i.type === "product").forEach((i) => { const p = d.products.find((x) => x.id === i.id); if (p) p.stock = Math.max(0, p.stock - i.qty); }); });
     const lines = items.map((i) => `• ${i.name}${i.qty ? ` x${i.qty}` : ""}${i.provider ? ` (avec ${team.find((t) => t.id === i.provider)?.name})` : ""} – ${fmt(i.price * (i.qty || 1))}`);
-    const msg = `Bonjour ${c.name}, je souhaite commander :\n${lines.join("\n")}\n${chosen.length ? `RDV : ${date} à ${slot}\n` : ""}Total : ${fmt(total)}\nPaiement : ${form.pay === "momo" ? `Avance Mobile Money ${fmt(advance)}` : "Sur place / livraison"}\nNom : ${form.name}`;
+    const msg = `Bonjour ${c.name}, je souhaite commander :\n${lines.join("\n")}\n${chosen.length ? `RDV : ${date} à ${slot}\n` : ""}Total : ${fmt(total)}\nPaiement : ${form.pay === "momo" ? (advRef ? `Avance Mobile Money ${fmt(advRef.amount)} payée en ligne (réf. ${advRef.ref})` : `Avance Mobile Money ${fmt(advance)}`) : "Sur place / livraison"}\nNom : ${form.name}`;
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, "_blank");
-    setSel({}); setCart({}); setSlot(""); setModal(null); setErr(""); setInfo("Commande envoyée ! Finalisez la discussion sur WhatsApp.");
+    setSel({}); setCart({}); setSlot(""); setModal(null); setErr(""); setAdvRef(null); payReset(); setInfo("Commande envoyée ! Finalisez la discussion sur WhatsApp.");
     setTimeout(() => setInfo(null), 5000);
   };
 
@@ -692,6 +745,18 @@ function Client({ data, upd, openPin }) {
                 <button onClick={copy} className={`${SAND} px-3 py-1.5 rounded-xl text-xs flex items-center gap-1`}><Copy size={12} />{copied ? "Copié" : "Copier"}</button></div>
             </div>
           )}
+          {form.pay === "momo" && (
+            <div className="bg-[#FAF7F2] border border-[#E6DDD0] rounded-2xl p-3 mb-3 space-y-2">
+              <p className="text-xs font-semibold">Optionnel : payez l'acompte ({fmt(advance)}) directement depuis votre téléphone</p>
+              <div className="grid grid-cols-2 gap-2">{["Airtel Money", "Moov Money"].map((o) => <button key={o} onClick={() => setMm({ ...mm, op: o })} className={`${mm.op === o ? GREEN : SAND} py-2.5 rounded-xl text-sm`}>{o}</button>)}</div>
+              <input className={INPUT} placeholder="Numéro à débiter, ex : 074 12 34 56" value={mm.phone} onChange={(e) => setMm({ ...mm, phone: e.target.value })} />
+              <PayStatus st={payS} />
+              <button disabled={payS.s === "loading" || !!advRef} onClick={async () => {
+                const r = await payRun({ amount: advance, phone: mm.phone, operator: mm.op, description: `Acompte ${c.name}${form.name ? " - " + form.name.trim() : ""}`, prefix: "ACP" });
+                if (r.ok) setAdvRef({ ref: r.reference, amount: advance });
+              }} className={`${advRef ? SAND : GREEN} w-full py-3 text-sm rounded-xl disabled:opacity-70`}>{advRef ? "Acompte payé ✓" : payS.s === "loading" ? "En attente de validation…" : "Payer l'acompte en direct (Airtel/Moov)"}</button>
+            </div>
+          )}
           {err && <p className="text-sm text-rose-600 font-semibold mb-3">{err}</p>}
           <button onClick={submit} className={`${GOLD} w-full py-3.5 flex items-center justify-center gap-2`}><MessageCircle size={18} />Commander sur WhatsApp</button>
         </Modal>
@@ -729,7 +794,7 @@ function Manager({ data, upd, setView }) {
         return (
           <div key={o.id} className={`${CARD} p-4`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div><p className="font-bold">{o.client.name}</p><p className={`text-xs ${MUTED}`}>{o.date}{o.slot && ` • ${o.slot}`} • {o.payment === "momo" ? `Mobile Money (avance ${fmt(o.advance)})` : "Sur place / livraison"}</p></div>
+              <div><p className="font-bold">{o.client.name}</p><p className={`text-xs ${MUTED}`}>{o.date}{o.slot && ` • ${o.slot}`} • {o.payment === "momo" ? `Mobile Money (avance ${fmt(o.advance)}${o.payRef ? " payée en ligne" : ""})` : "Sur place / livraison"}</p></div>
               <Badge tone={o.status === "En attente" ? "gold" : o.status === "Confirmé" ? "sand" : "green"}>{o.status}</Badge>
             </div>
             <ul className="mt-2 text-sm space-y-0.5">
@@ -888,7 +953,8 @@ function Manager({ data, upd, setView }) {
 function Owner({ data, upd, setView }) {
   const [period, setPeriod] = useState("month");
   const [printSec, setPrintSec] = useState(null);
-  const [pay, setPay] = useState({ plan: "Mensuel", op: "Airtel Money", open: false });
+  const [pay, setPay] = useState({ plan: "Mensuel", op: "Airtel Money", phone: "", open: false });
+  const [payS, payRun, payReset] = usePay();
   const { team, orders, subHistory, sub } = data;
   const list = orders.filter((o) => inPeriod(o.created, period));
   const done = list.filter(counted);
@@ -916,16 +982,18 @@ function Owner({ data, upd, setView }) {
     const rs = orders.filter((o) => o.review && o.items.some((i) => i.provider === m.id)).map((o) => ({ ...o.review, client: o.client.name, date: o.date }));
     return { m, rs, avg: rs.length ? rs.reduce((a, r) => a + r.stars, 0) / rs.length : 0 };
   });
-  const subscribe = () => {
+  const subscribe = async () => {
     const amount = SUBS[pay.plan];
     const months = { Mensuel: 1, Trimestriel: 3, Annuel: 12 }[pay.plan];
+    const r = await payRun({ amount, phone: pay.phone, operator: pay.op, description: `Abonnement Nexapp ${pay.plan}`, prefix: "SUB" });
+    if (!r.ok) return;
     upd((d) => {
-      d.subHistory.unshift({ id: uid(), date: iso(), plan: pay.plan, amount, operator: pay.op, ref: "SP-" + Math.floor(10000 + Math.random() * 89999) });
+      d.subHistory.unshift({ id: uid(), date: iso(), plan: pay.plan, amount, operator: pay.op, ref: r.reference });
       const base = new Date(Math.max(Date.now(), new Date(d.sub.until).getTime())); base.setMonth(base.getMonth() + months);
       d.sub = { plan: pay.plan, until: iso(base) };
       d.shops[0].paid += amount; d.shops[0].status = "actif"; d.shops[0].plan = pay.plan;
     });
-    setPay({ ...pay, open: false });
+    setTimeout(() => { setPay((p) => ({ ...p, open: false, phone: "" })); payReset(); }, 1800);
   };
 
   return (
@@ -1003,17 +1071,18 @@ function Owner({ data, upd, setView }) {
         <div className="grid sm:grid-cols-3 gap-3 mb-4">
           {Object.entries(SUBS).map(([k, v]) => <button key={k} onClick={() => setPay({ ...pay, plan: k })} className={`${pay.plan === k ? GREEN : SAND} rounded-2xl p-4 text-left`}><p className="font-bold">{k}</p><p className="text-sm">{fmt(v)}</p></button>)}
         </div>
-        <button onClick={() => setPay({ ...pay, open: true })} className={`${GOLD} px-5 py-3 text-sm`}>Payer avec Mobile Money</button>
+        <button onClick={() => { payReset(); setPay({ ...pay, open: true }); }} className={`${GOLD} px-5 py-3 text-sm`}>Payer avec Mobile Money</button>
         <h3 className="font-bold text-sm mt-5 mb-2">Historique des paiements</h3>
         <div className="space-y-1.5">{subHistory.map((h) => <div key={h.id} className="flex justify-between text-sm bg-[#FAF7F2] border border-[#E6DDD0] rounded-xl px-3 py-2"><span>{h.date} • {h.plan} • {h.operator}</span><b>{fmt(h.amount)}</b></div>)}</div>
       </section>
 
       {pay.open && (
-        <Modal title="Paiement SingPay (simulation)" onClose={() => setPay({ ...pay, open: false })}>
+        <Modal title="Paiement Mobile Money" onClose={() => { setPay({ ...pay, open: false }); payReset(); }}>
           <p className="text-sm mb-3">Abonnement <b>{pay.plan}</b> : {fmt(SUBS[pay.plan])}</p>
-          <div className="grid grid-cols-2 gap-2 mb-4">{["Airtel Money", "Moov Money"].map((o) => <button key={o} onClick={() => setPay({ ...pay, op: o })} className={`${pay.op === o ? GREEN : SAND} py-3 rounded-xl text-sm`}>{o}</button>)}</div>
-          <input className={`${INPUT} mb-4`} placeholder="Votre numéro, ex : 07 61 23 45 67" />
-          <button onClick={subscribe} className={`${GOLD} w-full py-3.5`}>Payer {fmt(SUBS[pay.plan])}</button>
+          <div className="grid grid-cols-2 gap-2 mb-3">{["Airtel Money", "Moov Money"].map((o) => <button key={o} onClick={() => setPay({ ...pay, op: o })} className={`${pay.op === o ? GREEN : SAND} py-3 rounded-xl text-sm`}>{o}</button>)}</div>
+          <input className={`${INPUT} mb-3`} placeholder="Votre numéro, ex : 074 12 34 56" value={pay.phone} onChange={(e) => setPay({ ...pay, phone: e.target.value })} />
+          <div className="mb-3"><PayStatus st={payS} /></div>
+          <button disabled={payS.s === "loading" || payS.s === "success"} onClick={subscribe} className={`${GOLD} w-full py-3.5 disabled:opacity-60`}>{payS.s === "loading" ? "En attente de validation…" : `Payer ${fmt(SUBS[pay.plan])}`}</button>
         </Modal>
       )}
     </div>
