@@ -309,6 +309,9 @@ const P = {
   candle: "https://images.unsplash.com/photo-1603006905003-be475563bc59?w=600&q=70",
 };
 
+// Boutique de démonstration : toujours active, PIN de démo fixes
+const demoFix = (d) => ({ ...d, status: "active", pins: { manager: "1111", owner: "9999" } });
+
 function seed() {
   const hours = {};
   DAYS.forEach((d, i) => (hours[d] = { open: i < 6, from: "09:00", to: i === 5 ? "17:00" : "19:00" }));
@@ -472,21 +475,42 @@ function PinPad({ onSubmit, onClose }) {
 /* ---------- Application ---------- */
 function Shop({ slug }) {
   const lsKey = slug === "elegance" ? KEY : `${KEY}_${slug}`;
-  const [data, setData] = useState(() => { try { const s = localStorage.getItem(lsKey); if (s) return JSON.parse(s); } catch (e) {} return seed(); });
+  const [data, setData] = useState(() => {
+    let d = null;
+    try { const x = localStorage.getItem(lsKey); if (x) d = JSON.parse(x); } catch (e) {}
+    if (slug === "elegance") return demoFix(d && d.config && d.services?.length ? d : seed());
+    return d || seed();
+  });
   const [status, setStatus] = useState(slug === "elegance" ? "ok" : "loading"); // loading | ok | missing
   const [remote, setRemote] = useState(false);
   // Chargement de la boutique depuis Supabase (nexapp_stores.data)
   useEffect(() => {
     let off = false;
-    fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores?slug=eq.${encodeURIComponent(slug)}&select=data`, { headers: SB_HEADERS })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((rows) => {
+    const url = `${SUPABASE_URL}/rest/v1/nexapp_stores?slug=eq.${encodeURIComponent(slug)}`;
+    (async () => {
+      try {
+        const r = await fetch(`${url}&select=data`, { headers: SB_HEADERS });
+        const rows = r.ok ? await r.json() : null;
         if (off) return;
-        if (rows && rows[0]?.data?.config) { setData(rows[0].data); setRemote(true); setStatus("ok"); }
-        else if (rows && slug !== "elegance") setStatus("missing");
+        const row = rows && rows[0]?.data;
+        if (slug === "elegance") {
+          // Démo : jamais « introuvable », jamais en attente ; créée / réparée dans Supabase si besoin
+          const good = !!(row?.config && row?.services?.length);
+          const d = demoFix(good ? row : seed());
+          setData(d); setStatus("ok");
+          if (rows) {
+            const body = JSON.stringify(row ? { data: d } : { slug, data: d });
+            if (!row) await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores`, { method: "POST", headers: { ...SB_HEADERS, Prefer: "return=minimal" }, body });
+            else if (!good || row.status !== "active" || row.pins?.manager !== "1111" || row.pins?.owner !== "9999") await fetch(url, { method: "PATCH", headers: { ...SB_HEADERS, Prefer: "return=minimal" }, body });
+          }
+          if (!off) setRemote(true);
+          return;
+        }
+        if (row?.config) { setData(row); setRemote(true); setStatus("ok"); }
+        else if (rows) setStatus("missing");
         else setStatus("ok");
-      })
-      .catch(() => !off && setStatus("ok"));
+      } catch (e) { if (!off) setStatus("ok"); }
+    })();
     return () => { off = true; };
   }, [slug]);
   // Sauvegarde automatique vers Supabase (après modification)
@@ -529,6 +553,12 @@ function Shop({ slug }) {
   const props = { data, upd, setView };
   return (
     <div className={shell}>
+      {slug === "elegance" && view === "client" && (
+        <div className="bg-[#0F3D2E] text-white text-xs sm:text-sm px-4 py-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <span className="font-semibold">Mode Démonstration — Testez librement (PIN Gérant : 1111 | PIN Propriétaire : 9999)</span>
+          <a href="/" className="bg-[#F3EDE2] text-[#0F3D2E] font-semibold rounded-full px-3 py-1 transition-all duration-200 active:scale-95">← Retour à l'accueil</a>
+        </div>
+      )}
       {view === "client" && <Client {...props} openPin={() => setPinOpen(true)} />}
       {view === "manager" && <Manager {...props} />}
       {view === "owner" && <Owner {...props} />}
