@@ -70,16 +70,10 @@ const SUPPORT_WA = "24160439013"; // WhatsApp équipe Nexapp
 const slugify = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36).replace(/-+$/g, "") || "boutique";
 
 // Création réelle de la boutique dans nexapp_stores (colonnes : slug, data)
-async function createStoreInSupabase({ name, quartier, whatsapp, plan, mode = "cash", pinManager, pinOwner, pending = true, ownerName = "" }) {
+async function createStoreInSupabase({ name, quartier, whatsapp, plan, mode = "cash", pinManager, pinOwner, pending = true, ownerName = "", strict = false }) {
   const base = slugify(name);
-  let slug = "";
-  for (let i = 0; i < 8 && !slug; i++) {
-    const cand = `${base}-${100 + Math.floor(Math.random() * 900)}`;
-    const check = await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores?slug=eq.${encodeURIComponent(cand)}&select=slug`, { headers: SB_HEADERS });
-    if (!check.ok) throw new Error("Impossible de vérifier le nom de boutique.");
-    if (!(await check.json()).length) slug = cand;
-  }
-  if (!slug) throw new Error("Impossible de générer un lien unique, réessayez.");
+  const rand3 = () => 100 + Math.floor(Math.random() * 900);
+  let slug = `${base}-${rand3()}`;
   const b = seed();
   const amount = SUBS[plan];
   const months = { Mensuel: 1, Trimestriel: 3, Annuel: 12 }[plan];
@@ -97,8 +91,19 @@ async function createStoreInSupabase({ name, quartier, whatsapp, plan, mode = "c
     subHistory: pending ? [] : [{ id: uid(), date: iso(), plan, amount, operator: mode === "cash" ? "Espèces" : "Mobile Money direct", ref: "CRÉATION MANUELLE" }],
     shops: [{ id: uid(), name, owner: ownerName, phone: whatsapp, quartier, plan, status: pending ? "attente" : "actif", paid: pending ? 0 : amount }],
   };
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores`, { method: "POST", headers: { ...SB_HEADERS, Prefer: "return=minimal" }, body: JSON.stringify({ slug, data: store }) });
-  if (!res.ok) throw new Error("La création de la boutique a échoué. Réessayez.");
+  // Enregistrement direct (sans vérification préalable) ; en cas de doublon improbable (409), nouveau numéro
+  let saved = false;
+  for (let i = 0; i < 4 && !saved; i++) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores`, { method: "POST", headers: { ...SB_HEADERS, Prefer: "return=minimal" }, body: JSON.stringify({ slug, data: store }) });
+      if (res.ok) saved = true;
+      else if (res.status === 409) slug = `${base}-${rand3()}`;
+      else break;
+    } catch (e) { break; }
+  }
+  // Sauvegarde locale : l'écran de confirmation s'affiche toujours
+  try { localStorage.setItem(`${KEY}_${slug}`, JSON.stringify(store)); } catch (e) {}
+  if (!saved && strict) throw new Error("La création de la boutique a échoué. Réessayez.");
   return slug;
 }
 
@@ -109,7 +114,7 @@ const FAQ = [
   ["Y a-t-il un support à Libreville ?", "Oui. Notre équipe vous répond sur WhatsApp pour la mise en route et vos questions au quotidien."],
 ];
 const OFFERS = [
-  { k: "Mensuel", price: 15000, per: "/ mois", note: "Tout inclus, sans engagement", badge: null },
+  { k: "Mensuel", price: 15000, per: "/ mois", note: "Tout inclus, sans engagement", badge: null, promo: "Offre Spéciale : 1 mois payé = 2 mois offerts + 1 mois de pub gratuite sur nos réseaux !" },
   { k: "Trimestriel", price: 40000, per: "/ 3 mois", note: "Économisez 5 000 FCFA", badge: "Populaire" },
   { k: "Annuel", price: 140000, per: "/ an", note: "2 mois offerts", badge: "Meilleure offre" },
 ];
@@ -156,6 +161,7 @@ function SignupModal({ offer, onClose }) {
       ) : (
         <div className="space-y-3">
           <div className="bg-[#F3EDE2] border border-[#E2D6C3] rounded-2xl px-3 py-2 text-sm flex justify-between"><span className="font-semibold">{offer.k}</span><b>{fmt(offer.price)} {offer.per}</b></div>
+          {offer.promo && <p className="bg-[#D98A3C]/15 border border-[#D98A3C]/30 text-[#A8611B] rounded-2xl px-3 py-2 text-xs font-bold">🎁 {offer.promo}</p>}
           <input className={INPUT} placeholder="Nom de votre commerce, ex : Salon Belle Étoile" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <input className={INPUT} placeholder="Quartier (Libreville), ex : Nombakélé" value={f.quartier} onChange={(e) => setF({ ...f, quartier: e.target.value })} />
           <input className={INPUT} placeholder="Numéro WhatsApp, ex : 24106778899" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} />
@@ -241,6 +247,7 @@ function LandingPage({ onAdmin }) {
               <h3 className="font-bold text-lg">{o.k}</h3>
               <p className="mt-2"><span className="text-3xl font-extrabold">{o.price.toLocaleString("fr-FR")}</span> <span className={`text-sm ${MUTED}`}>FCFA {o.per}</span></p>
               <p className="text-sm font-semibold text-[#A8611B] mt-2 mb-5 flex items-center gap-1.5"><Check size={14} />{o.note}</p>
+              {o.promo && <p className="-mt-2 mb-5 bg-[#D98A3C]/15 border border-[#D98A3C]/30 text-[#A8611B] rounded-2xl px-3 py-2 text-xs font-bold">🎁 {o.promo}</p>}
               <button onClick={() => setOffer(o)} className={`${o.badge ? GOLD : GREEN} mt-auto py-3 rounded-2xl`}>Choisir cette formule</button>
             </div>
           ))}
@@ -507,7 +514,13 @@ function Shop({ slug }) {
           return;
         }
         if (row?.config) { setData(row); setRemote(true); setStatus("ok"); }
-        else if (rows) setStatus("missing");
+        else if (rows) {
+          let local = null; try { local = JSON.parse(localStorage.getItem(lsKey)); } catch (e) {}
+          if (local?.config) {
+            setStatus("ok");
+            fetch(`${SUPABASE_URL}/rest/v1/nexapp_stores`, { method: "POST", headers: { ...SB_HEADERS, Prefer: "return=minimal" }, body: JSON.stringify({ slug, data: local }) }).then((r) => { if (!off && r.ok) setRemote(true); }).catch(() => {});
+          } else setStatus("missing");
+        }
         else setStatus("ok");
       } catch (e) { if (!off) setStatus("ok"); }
     })();
@@ -1202,7 +1215,7 @@ function Admin({ onExit }) {
     if ((f.pinM && !/^\d{4}$/.test(f.pinM)) || (f.pinO && !/^\d{4}$/.test(f.pinO))) return setErr("Les codes PIN doivent comporter 4 chiffres.");
     setBusy("add"); setErr("");
     try {
-      await createStoreInSupabase({ name: f.name.trim(), ownerName: f.owner.trim(), whatsapp: digits(f.phone), quartier: f.quartier.trim() || "Libreville", plan: f.plan, mode: "cash", pinManager: f.pinM, pinOwner: f.pinO, pending: false });
+      await createStoreInSupabase({ name: f.name.trim(), ownerName: f.owner.trim(), whatsapp: digits(f.phone), quartier: f.quartier.trim() || "Libreville", plan: f.plan, mode: "cash", pinManager: f.pinM, pinOwner: f.pinO, pending: false, strict: true });
       setF(empty); await load();
     } catch (e) { setErr(e.message); }
     setBusy("");
