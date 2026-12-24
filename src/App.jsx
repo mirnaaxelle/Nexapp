@@ -413,9 +413,67 @@ const counted = (o) => ["Confirmé", "Terminé", "Livré"].includes(o.status);
 /* ---------- Petits composants ---------- */
 function Img({ src, className = "" }) {
   const [err, setErr] = useState(false);
+  useEffect(() => setErr(false), [src]);
   return (
     <div className={`overflow-hidden w-full max-w-full bg-gradient-to-br from-[#F3EDE2] via-[#EBDDC4] to-[#D98A3C]/30 ${className}`}>
       {src && !err && <img src={src} alt="" loading="lazy" onError={() => setErr(true)} className="w-full max-w-full h-full overflow-hidden object-cover object-center" />}
+    </div>
+  );
+}
+// Redimensionne à 800 px max de large et compresse en JPEG (≈70-100 Ko)
+function compressImageToBase64(file, maxWidth = 800, quality = 0.75) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Lecture impossible"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Image non supportée"));
+      img.onload = () => {
+        const ratio = Math.min(1, maxWidth / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * ratio);
+        canvas.height = Math.round(img.height * ratio);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        let out = canvas.toDataURL("image/jpeg", quality);
+        if (out.length > 140000) out = canvas.toDataURL("image/jpeg", 0.6);
+        resolve(out);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function PhotoField({ label, value, onChange, wide = false }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [url, setUrl] = useState(false);
+  const pick = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    setBusy(true); setErr("");
+    try { onChange(await compressImageToBase64(file)); setUrl(false); }
+    catch (x) { setErr("Cette image n'a pas pu être importée. Essayez une autre photo."); }
+    setBusy(false);
+  };
+  return (
+    <div className={wide ? "sm:col-span-2" : ""}>
+      {label && <span className={`text-xs font-semibold ${MUTED} mb-1 block`}>{label}</span>}
+      <div className="flex items-center gap-3">
+        <Img src={value} className={`${wide ? "w-32 h-20" : "w-20 h-20"} shrink-0 rounded-2xl border border-[#E6DDD0]`} />
+        <div className="flex-1 min-w-0">
+          <label className={`${SAND} cursor-pointer inline-flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold ${busy ? "opacity-60 pointer-events-none" : ""}`}>
+            <Plus size={14} />{busy ? "Import en cours…" : "Choisir une photo depuis mon téléphone / PC"}
+            <input type="file" accept="image/*" className="hidden" onChange={pick} />
+          </label>
+          <div className="mt-1.5">
+            <button type="button" onClick={() => setUrl(!url)} className={`text-[11px] ${MUTED} underline underline-offset-2`}>ou coller un lien URL</button>
+          </div>
+        </div>
+      </div>
+      {url && <input className={`${INPUT} mt-2`} placeholder="Ex : https://monsite.com/photo.jpg" value={value && value.startsWith("data:") ? "" : value || ""} onChange={(e) => onChange(e.target.value)} />}
+      {err && <p className="text-xs text-rose-600 font-semibold mt-1">{err}</p>}
     </div>
   );
 }
@@ -582,6 +640,36 @@ function Shop({ slug }) {
 }
 
 /* ---------- A) Espace Client ---------- */
+const CARD_BTN = `bg-[#D98A3C] hover:bg-[#C4762B] text-white font-semibold rounded-xl shadow-sm ${T}`;
+function ShopCard({ item, kind, active = false, qty = 0, onToggle, onAdd }) {
+  const isS = kind === "service";
+  const on = isS ? active : qty > 0;
+  const out = !isS && item.stock <= 0;
+  return (
+    <div className={`${CARD} rounded-2xl p-2.5 sm:p-3 flex flex-col ${on ? "ring-2 ring-[#0F3D2E]" : ""}`}>
+      <Img src={item.photo} className="aspect-square w-full rounded-2xl" />
+      <div className="flex-1 flex flex-col pt-2.5 px-0.5">
+        <h3 className="font-bold text-sm leading-snug line-clamp-2 min-h-[2.5rem]">{item.name || "Sans nom"}</h3>
+        <p className={`text-[11px] ${MUTED} mt-0.5`}>{isS ? `${item.duration} min` : item.stock > 0 ? `${item.stock} en stock` : "Épuisé"}</p>
+        <p className="font-bold text-[#A8611B] text-sm mt-1">{fmt(item.price)}</p>
+        <div className="mt-2.5">
+          {isS ? (
+            <button onClick={onToggle} className={`${active ? GREEN : CARD_BTN} w-full py-2 text-xs rounded-xl flex items-center justify-center gap-1.5`}>{active ? <Check size={13} /> : <Calendar size={13} />}{active ? "Choisi" : "Réserver"}</button>
+          ) : qty ? (
+            <div className="flex items-center justify-between">
+              <button onClick={() => onAdd(-1)} className={`${SAND} w-9 h-9 rounded-xl font-bold`}>−</button>
+              <span className="font-bold text-sm">{qty}</span>
+              <button onClick={() => onAdd(1)} className={`${GREEN} w-9 h-9 rounded-xl`}>+</button>
+            </div>
+          ) : (
+            <button disabled={out} onClick={() => onAdd(1)} className={`${out ? SAND : CARD_BTN} w-full py-2 text-xs rounded-xl`}>{out ? "Épuisé" : "Ajouter"}</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Client({ data, upd, openPin }) {
   const { config: c, services, products, team, orders } = data;
   const shopStatus = data.status || (data.shops?.[0]?.status === "suspendu" ? "suspended" : "active");
@@ -675,36 +763,6 @@ function Client({ data, upd, openPin }) {
   const pillBox = `${SAND} w-12 h-12 rounded-2xl flex items-center justify-center`;
   const pillWrap = "flex flex-col items-center gap-1.5 text-xs font-semibold text-[#0F3D2E] group";
 
-  const BTN = `bg-[#D98A3C] hover:bg-[#C4762B] text-white font-semibold rounded-xl shadow-sm ${T}`;
-  const Card = ({ item, kind }) => {
-    const isS = kind === "service";
-    const active = isS ? item.id in sel : !!cart[item.id];
-    const out = !isS && item.stock <= 0;
-    return (
-      <div className={`${CARD} rounded-2xl p-2.5 sm:p-3 flex flex-col ${active ? "ring-2 ring-[#0F3D2E]" : ""}`}>
-        <Img src={item.photo} className="aspect-square w-full rounded-2xl" />
-        <div className="flex-1 flex flex-col pt-2.5 px-0.5">
-          <h3 className="font-bold text-sm leading-snug line-clamp-2 min-h-[2.5rem]">{item.name || "Sans nom"}</h3>
-          <p className={`text-[11px] ${MUTED} mt-0.5`}>{isS ? `${item.duration} min` : item.stock > 0 ? `${item.stock} en stock` : "Épuisé"}</p>
-          <p className="font-bold text-[#A8611B] text-sm mt-1">{fmt(item.price)}</p>
-          <div className="mt-2.5">
-            {isS ? (
-              <button onClick={() => toggleS(item.id)} className={`${active ? GREEN : BTN} w-full py-2 text-xs rounded-xl flex items-center justify-center gap-1.5`}>{active ? <Check size={13} /> : <Calendar size={13} />}{active ? "Choisi" : "Réserver"}</button>
-            ) : cart[item.id] ? (
-              <div className="flex items-center justify-between">
-                <button onClick={() => addP(item, -1)} className={`${SAND} w-9 h-9 rounded-xl font-bold`}>−</button>
-                <span className="font-bold text-sm">{cart[item.id]}</span>
-                <button onClick={() => addP(item, 1)} className={`${GREEN} w-9 h-9 rounded-xl`}>+</button>
-              </div>
-            ) : (
-              <button disabled={out} onClick={() => addP(item, 1)} className={`${out ? SAND : BTN} w-full py-2 text-xs rounded-xl`}>{out ? "Épuisé" : "Ajouter"}</button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="pb-28">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4">
@@ -740,7 +798,7 @@ function Client({ data, upd, openPin }) {
 
         {showS && tab === "services" && (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5 mt-5">{services.map((s) => <Card key={s.id} item={s} kind="service" />)}</div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5 mt-5">{services.map((s) => <ShopCard key={s.id} item={s} kind="service" active={s.id in sel} onToggle={() => toggleS(s.id)} />)}</div>
             {chosen.length > 0 && (
               <section className={`${CARD} p-5 mt-6`}>
                 <h2 className="font-bold text-lg mb-4 flex items-center gap-2"><Calendar size={18} />Votre rendez-vous</h2>
@@ -782,7 +840,7 @@ function Client({ data, upd, openPin }) {
         )}
 
         {showP && (tab === "shop" || !showS) && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5 mt-5">{products.map((p) => <Card key={p.id} item={p} kind="product" />)}</div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5 mt-5">{products.map((p) => <ShopCard key={p.id} item={p} kind="product" qty={cart[p.id] || 0} onAdd={(d) => addP(p, d)} />)}</div>
         )}
         {footer}
       </div>
@@ -864,6 +922,8 @@ function ReviewForm({ order, onSave }) {
   );
 }
 
+const Sec = ({ title, children }) => <section className={`${CARD} p-5`}><h2 className="font-bold text-lg mb-4">{title}</h2>{children}</section>;
+
 function Manager({ data, upd, setView }) {
   const [tab, setTab] = useState("orders");
   const { config: c, team, services, products, orders } = data;
@@ -904,7 +964,6 @@ function Manager({ data, upd, setView }) {
     </div>
   );
 
-  const Sec = ({ title, children }) => <section className={`${CARD} p-5`}><h2 className="font-bold text-lg mb-4">{title}</h2>{children}</section>;
   const SettingsTab = () => (
     <div className="space-y-5">
       <Sec title="Type d'activité">
@@ -921,7 +980,7 @@ function Manager({ data, upd, setView }) {
           <Field label="Lien GPS (Google Maps)"><input className={INPUT} placeholder="Ex : https://maps.google.com/?q=..." value={c.gps} onChange={(e) => setC("gps", e.target.value)} /></Field>
           <Field label="Numéro WhatsApp"><input className={INPUT} placeholder="Ex : 24106123456" value={c.whatsapp} onChange={(e) => setC("whatsapp", e.target.value)} /></Field>
           <Field label="Numéro Mobile Money marchand"><input className={INPUT} placeholder="Ex : 07 61 23 45 67 (Airtel Money)" value={c.momo} onChange={(e) => setC("momo", e.target.value)} /></Field>
-          <Field label="Photo de couverture (lien)"><input className={INPUT} placeholder="Ex : https://monsite.com/photo.jpg" value={c.cover} onChange={(e) => setC("cover", e.target.value)} /></Field>
+          <PhotoField wide label="Photo de couverture" value={c.cover} onChange={(v) => setC("cover", v)} />
         </div>
       </Sec>
       <Sec title="Horaires d'ouverture">
@@ -968,7 +1027,7 @@ function Manager({ data, upd, setView }) {
             <div key={s.id} className="bg-[#FAF7F2] border border-[#E6DDD0] rounded-2xl p-3">
               <div className="grid sm:grid-cols-2 gap-3">
                 <input className={INPUT} placeholder="Nom, ex : Tresses africaines" value={s.name} onChange={(e) => upd((d) => { d.services[i].name = e.target.value; })} />
-                <input className={INPUT} placeholder="Lien photo, ex : https://.../tresses.jpg" value={s.photo} onChange={(e) => upd((d) => { d.services[i].photo = e.target.value; })} />
+                <PhotoField label="Photo de la prestation" value={s.photo} onChange={(v) => upd((d) => { d.services[i].photo = v; })} />
                 <input type="number" className={INPUT} placeholder="Durée en minutes, ex : 90" value={s.duration} onChange={(e) => upd((d) => { d.services[i].duration = +e.target.value; })} />
                 <input type="number" className={INPUT} placeholder="Prix en FCFA, ex : 15000" value={s.price} onChange={(e) => upd((d) => { d.services[i].price = +e.target.value; })} />
               </div>
@@ -989,7 +1048,7 @@ function Manager({ data, upd, setView }) {
             <div key={p.id} className="bg-[#FAF7F2] border border-[#E6DDD0] rounded-2xl p-3">
               <div className="grid sm:grid-cols-2 gap-3">
                 <input className={INPUT} placeholder="Nom, ex : Beurre de karité pur" value={p.name} onChange={(e) => upd((d) => { d.products[i].name = e.target.value; })} />
-                <input className={INPUT} placeholder="Lien photo, ex : https://.../karite.jpg" value={p.photo} onChange={(e) => upd((d) => { d.products[i].photo = e.target.value; })} />
+                <PhotoField label="Photo du produit" value={p.photo} onChange={(v) => upd((d) => { d.products[i].photo = v; })} />
                 <input type="number" className={INPUT} placeholder="Stock, ex : 24" value={p.stock} onChange={(e) => upd((d) => { d.products[i].stock = +e.target.value; })} />
                 <input type="number" className={INPUT} placeholder="Prix en FCFA, ex : 6500" value={p.price} onChange={(e) => upd((d) => { d.products[i].price = +e.target.value; })} />
               </div>
@@ -1035,6 +1094,9 @@ function Manager({ data, upd, setView }) {
 }
 
 /* ---------- C) Espace Propriétaire ---------- */
+const PrintBtn = ({ k, onPrint }) => <button onClick={() => onPrint(k)} className={`${GOLD} noprint px-4 py-2 text-sm flex items-center gap-2`}><Printer size={16} />Imprimer / PDF</button>;
+const SecHead = ({ title, k, onPrint }) => <div className="flex items-center justify-between gap-3 mb-4"><h2 className="font-bold text-lg">{title}</h2><PrintBtn k={k} onPrint={onPrint} /></div>;
+
 function Owner({ data, upd, setView }) {
   const [period, setPeriod] = useState("month");
   const [printSec, setPrintSec] = useState(null);
@@ -1059,8 +1121,6 @@ function Owner({ data, upd, setView }) {
 
   useEffect(() => { const f = () => setPrintSec(null); window.addEventListener("afterprint", f); return () => window.removeEventListener("afterprint", f); }, []);
   const doPrint = (k) => { setPrintSec(k); setTimeout(() => window.print(), 80); };
-  const PrintBtn = ({ k }) => <button onClick={() => doPrint(k)} className={`${GOLD} noprint px-4 py-2 text-sm flex items-center gap-2`}><Printer size={16} />Imprimer / PDF</button>;
-  const SecHead = ({ title, k }) => <div className="flex items-center justify-between gap-3 mb-4"><h2 className="font-bold text-lg">{title}</h2><PrintBtn k={k} /></div>;
   const cls = (k) => `${CARD} p-5 ${printSec === k ? "pp" : ""}`;
 
   const reviews = team.map((m) => {
@@ -1096,7 +1156,7 @@ function Owner({ data, upd, setView }) {
       </div>
 
       <section className={cls("fin")}>
-        <SecHead title="1. Bilan financier global" k="fin" />
+        <SecHead title="1. Bilan financier global" k="fin" onPrint={doPrint} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
           {[["Chiffre d'affaires", fmt(ca), TrendingUp], ["Acomptes reçus", fmt(acomptes), Wallet], ["Clients servis", clients, Users]].map(([l, v, I]) => (
             <div key={l} className="bg-[#F3EDE2] border border-[#E2D6C3] rounded-2xl p-4"><I size={18} className="mb-1" /><p className={`text-xs ${MUTED}`}>{l}</p><p className="text-xl font-extrabold">{v}</p></div>
@@ -1120,7 +1180,7 @@ function Owner({ data, upd, setView }) {
       </section>
 
       <section className={cls("plan")}>
-        <SecHead title="2. Emploi du temps hebdomadaire de l'équipe" k="plan" />
+        <SecHead title="2. Emploi du temps hebdomadaire de l'équipe" k="plan" onPrint={doPrint} />
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[560px]">
             <thead><tr className="bg-[#F3EDE2]"><th className="text-left p-2 rounded-l-xl">Prestataire</th>{DAYS.map((d) => <th key={d} className="p-2">{d}</th>)}</tr></thead>
@@ -1133,7 +1193,7 @@ function Owner({ data, upd, setView }) {
       </section>
 
       <section className={cls("rev")}>
-        <SecHead title="3. Bilan mensuel & avis par prestataire" k="rev" />
+        <SecHead title="3. Bilan mensuel & avis par prestataire" k="rev" onPrint={doPrint} />
         <div className="grid md:grid-cols-2 gap-4">
           {reviews.map(({ m, rs, avg }) => {
             const mca = orders.filter((o) => counted(o) && o.created.slice(0, 7) === iso().slice(0, 7)).reduce((a, o) => a + o.items.filter((i) => i.provider === m.id).reduce((s, i) => s + i.price, 0), 0);
@@ -1175,6 +1235,8 @@ function Owner({ data, upd, setView }) {
 }
 
 /* ---------- D) Super-Admin Fondateur ---------- */
+const CopyBtn = ({ slug, copied, onCopy }) => <button onClick={() => onCopy(slug)} className={`${SAND} px-3 py-2 text-xs rounded-xl flex items-center gap-1.5`}><Copy size={13} />{copied === slug ? "Copié" : "Copier le lien"}</button>;
+
 function Admin({ onExit }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState("");
@@ -1226,7 +1288,6 @@ function Admin({ onExit }) {
   const revenue = list.reduce((a, r) => a + paidOf(r), 0);
   const tone = { active: "green", pending: "gold", suspended: "rose" };
   const label = { active: "Actif", pending: "En attente", suspended: "Suspendu" };
-  const CopyBtn = ({ r }) => <button onClick={() => copy(r.slug)} className={`${SAND} px-3 py-2 text-xs rounded-xl flex items-center gap-1.5`}><Copy size={13} />{copied === r.slug ? "Copié" : "Copier le lien"}</button>;
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 space-y-6">
       <header className="flex items-center justify-between gap-3">
@@ -1253,7 +1314,7 @@ function Admin({ onExit }) {
                 <a href={`https://wa.me/${digits(r.data?.config?.whatsapp)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold mt-2 hover:underline"><Phone size={14} />{r.data?.config?.whatsapp}</a>
                 <div className="flex flex-wrap gap-2 mt-3">
                   <button disabled={busy === r.slug} onClick={() => activate(r)} className={`${GOLD} px-4 py-2.5 text-sm disabled:opacity-60`}>{busy === r.slug ? "Activation…" : "Confirmer le paiement & Activer la boutique"}</button>
-                  <CopyBtn r={r} />
+                  <CopyBtn slug={r.slug} copied={copied} onCopy={copy} />
                 </div>
               </div>
             ))}
@@ -1269,7 +1330,7 @@ function Admin({ onExit }) {
             <div key={r.slug} className="bg-[#FAF7F2] border border-[#E6DDD0] rounded-2xl p-3 flex flex-wrap items-center gap-3">
               <div className="flex-1 min-w-[200px]"><p className="font-bold">{nameOf(r)}</p><p className={`text-xs ${MUTED}`}>{r.data?.config?.quartier} • nexapp.store/{r.slug} • {fmt(paidOf(r))} encaissés</p></div>
               <Badge>{r.data?.sub?.plan || "—"}</Badge><Badge tone={tone[st(r)]}>{label[st(r)]}</Badge>
-              <CopyBtn r={r} />
+              <CopyBtn slug={r.slug} copied={copied} onCopy={copy} />
               <button disabled={busy === r.slug} onClick={() => toggle(r)} className={`${st(r) === "suspended" ? GREEN : DANGER} px-4 py-2 text-xs rounded-xl flex items-center gap-1.5 font-semibold disabled:opacity-60`}>
                 {st(r) === "suspended" ? <><Check size={14} />Activer</> : <><Ban size={14} />Suspendre</>}
               </button>
